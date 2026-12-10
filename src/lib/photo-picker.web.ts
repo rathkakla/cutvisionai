@@ -142,7 +142,7 @@ function getFileInput(): HTMLInputElement {
   input.type = 'file';
   input.accept = 'image/*';
   input.setAttribute('data-cutvision-gallery', 'true');
-  // Off-screen, bukan `display: none` — Safari iOS tidak membuka dialog untuk input
+  // Off-screen, bukan `display: none`, Safari iOS tidak membuka dialog untuk input
   // yang tidak dirender sama sekali.
   input.style.position = 'fixed';
   input.style.left = '-10000px';

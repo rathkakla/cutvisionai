@@ -15,7 +15,7 @@ import { FaceCaptureError, type FaceAnalysis, type FacePhotoInput } from './face
 const FORCE_FALLBACK = process.env.EXPO_PUBLIC_FORCE_FACE_FALLBACK === '1';
 
 const FALLBACK_NOTE =
-  'Face-landmark tidak tersedia di perangkat ini, jadi bentuk wajah diestimasi dari metadata foto — bukan diukur dari wajahmu. Hasil terbaik didapat di versi web.';
+  'Face-landmark tidak tersedia di perangkat ini, jadi bentuk wajah diestimasi dari metadata foto, bukan diukur dari wajahmu. Hasil terbaik didapat di versi web.';
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : 'Penyebab tidak diketahui.';
@@ -50,7 +50,7 @@ function buildFallbackAnalysis(photo: FacePhotoInput, note: string): FaceAnalysi
  * 4. Jika perangkat tidak mendukung, pakai estimasi rasio agar alur tetap jalan.
  *
  * Kesalahan karena foto (tanpa wajah, dua wajah, kepala miring) TIDAK memakai
- * fallback — kesalahan itu dilempar ulang agar pengguna foto ulang.
+ * fallback: kesalahan itu dilempar ulang agar pengguna foto ulang.
  */
 export async function analyzeFace(photo: FacePhotoInput): Promise<FaceAnalysis> {
   if (FORCE_FALLBACK) {

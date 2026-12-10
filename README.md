@@ -9,7 +9,8 @@ Dibangun dengan **Expo SDK 58**, **React Native + TypeScript**, **Expo Router**,
 ```bash
 npm install
 cp .env.example .env      # Windows: copy .env.example .env
-# isi EXPO_PUBLIC_GEMINI_API_KEY di .env (ambil dari https://aistudio.google.com/apikey)
+# isi EXPO_PUBLIC_GEMINI_API_KEY (https://aistudio.google.com/apikey)
+# opsional: EXPO_PUBLIC_HORDE_API_KEY (https://aihorde.net/register), gratis
 npx expo start
 ```
 
@@ -21,7 +22,7 @@ Scan QR dengan Expo Go, atau tekan `a` / `i` untuk emulator. Untuk melihat versi
 Ingin mencoba tanpa memakai kuota API? Jalankan mock server bawaan repo:
 
 ```bash
-npm run mock:ai           # terminal 1: Gemini + DeepSeek + Fal tiruan di port 8787
+npm run mock:ai           # terminal 1: Gemini + DeepSeek + try-on tiruan di port 8787
 npx expo start --web      # terminal 2
 ```
 
@@ -105,25 +106,75 @@ Catatan:
 
 ## Virtual Try-On
 
-`src/services/tryOnService.ts` adalah satu pintu untuk tiga backend, dipilih lewat
+`src/services/tryOnService.ts` adalah satu pintu untuk empat backend, dipilih lewat
 `EXPO_PUBLIC_TRYON_MODE`:
 
 | Mode | Backend | Biaya | Catatan |
 | --- | --- | --- | --- |
-| `mock` (default) | mock server lokal | gratis | Gambar gradasi. UI memberi label **"CONTOH RENDER · BUKAN HASIL AI"** |
+| `horde` (default) | `src/services/hordeService.ts` → AI Horde inpainting | gratis | GPU relawan; masuk antrean beberapa menit. Hanya area rambut yang digambar ulang |
+| `pollinations` | `POST https://gen.pollinations.ai/v1/images/edits` | pollen; akun baru dapat gratis dari quest | Model default `microsoft/mai-image-2.7-flash`, sekitar 4000× lebih murah per unit output daripada `flux.1-kontext-pro` |
+| `mock` | mock server lokal (`npm run mock:ai`) | gratis | Gambar gradasi. UI memberi label **"CONTOH RENDER"** |
 | `gemini` | `src/services/geminiImageService.ts` | ±$0.03–0.07/gambar | **Tidak ada free tier** untuk model image; butuh billing aktif |
-| `fal` | `fal-ai/flux-pro/kontext` | per gambar | Kode lama, dipertahankan |
 
-- Prompt try-on dipakai bersama oleh Gemini dan Fal (`src/services/tryOnPrompt.ts`) dan menegaskan wajah, ekspresi, warna kulit, pakaian, pose, sudut kamera, dan latar **harus identik**; hanya rambut yang diganti.
-- `result.tsx` menyimpan hasil per index gaya di state + ref. Layar pertama otomatis merender gaya 1; pindah tab memakai cache, tidak memanggil API lagi.
+Kalau `EXPO_PUBLIC_TRYON_MODE` kosong, urutannya: key Horde → key Pollinations →
+key Gemini → `horde`.
+
+### Mode `horde` (gratis)
+
+- AI Horde adalah jaringan GPU relawan. Tidak ada biaya, tetapi permintaan masuk
+  antrean; dengan key anonim, antrean bisa 10–30 menit. Key gratis dari
+  <https://aihorde.net/register> (akun baru dapat 25 kudos) menaikkan prioritas.
+- Yang dikirim bukan hanya foto: `hair-mask.web.ts` menjalankan segmenter rambut
+  MediaPipe, melebarkan mask ±2% sisi terpanjang, lalu mengirim **foto + mask**.
+  Model inpainting hanya mengubah piksel di dalam mask, jadi wajah, janggut,
+  pakaian, dan latar tetap sama.
+- Sisi terpanjang dibatasi **576 px** dan tiap sisi dibulatkan ke kelipatan 64.
+  Di atas itu, AI Horde menolak request anonim dengan `403 KudosUpfront`.
+- Prompt sengaja hanya menyebut rambut. Menyebut wajah atau latar justru
+  mengundang model menggambar ulang bagian tersebut.
+- Pembuatan mask butuh MediaPipe + kanvas browser, jadi mode ini **hanya berjalan
+  di web**. Versi native menampilkan pesan untuk membuka versi web.
+- Foto diproses di komputer relawan, bukan di server CutVision. Layar `/live`
+  dan `/result` menyebutkan ini sebelum pengguna menekan render.
+
+### Mode `pollinations`
+
+- Foto dikirim sebagai data URI ke Pollinations; hasil diminta `b64_json` supaya tidak bergantung pada URL yang kedaluwarsa.
+- Ukuran hasil mengikuti rasio foto (`size` dihitung dari `pickTryOnAspectRatio`) agar framing tidak berubah jadi persegi.
+- Prompt try-on dipakai bersama oleh Pollinations dan Gemini (`src/services/tryOnPrompt.ts`) dan menegaskan wajah, ekspresi, warna kulit, pakaian, pose, sudut kamera, dan latar **harus identik**; hanya rambut yang diganti.
+- `result.tsx` menyimpan hasil per index gaya di state + ref. Render **tidak** jalan otomatis; pengguna menekan **Buat render** (atau mengetuk gaya di `/live`) supaya kuota tidak terpotong tanpa disadari.
+- Selama render `horde` berjalan, UI menampilkan posisi antrean apa adanya ("Antre #612 · 0:42", lalu "Digambar ulang · 1:05") dari `src/lib/horde-progress.ts`.
+- Semua hasil render disimpan di context (`tryOnImages`) supaya layar `/live` dan `/result` berbagi gambar yang sama; ganti warna rambut mengosongkan cache karena hasil lama dibuat dengan warna berbeda.
+- Layar `/live` menampilkan strip 3 gaya rekomendasi. Mengetuk gaya merender hasil AI **di dalam area kamera** (tidak pindah layar), dengan indikator loading, tombol tutup, dan pesan error yang bisa dicoba ulang.
 - **Hapus Foto & Ulangi** membatalkan request yang berjalan (AbortController), mengosongkan base64 foto, cache gambar, dan state sesi sebelum kembali ke layar awal.
 - Kalau Gemini membalas `429` karena project belum punya billing, pesannya menjelaskan hal itu secara eksplisit (kode `billing`).
 
 Catatan keamanan dan privasi:
 
-- Pada mode `gemini`/`fal`, **foto dikirim ke penyedia render** hanya untuk membuat simulasi. Kebijakan privasi di layar awal sudah menjelaskan ini.
-- **Jangan pakai API key produksi di aplikasi publik.** Untuk produksi, proxy-kan lewat backend dan tunjuk `EXPO_PUBLIC_FAL_PROXY_URL` / `EXPO_PUBLIC_GEMINI_BASE_URL` ke proxy itu.
+- Pada mode `horde`/`pollinations`/`gemini`, **foto dikirim ke penyedia render** hanya untuk membuat simulasi. Kebijakan privasi di layar awal sudah menjelaskan ini.
+- **Jangan pakai API key produksi di aplikasi publik.** Semua `EXPO_PUBLIC_*` ikut ke bundle. Untuk produksi, proxy-kan lewat backend dan tunjuk `EXPO_PUBLIC_POLLINATIONS_BASE_URL` / `EXPO_PUBLIC_GEMINI_BASE_URL` ke proxy itu.
 - `.env` berubah → restart `npx expo start`.
+
+## Filter Warna Rambut (Live)
+
+`/live` mewarnai rambut langsung di kamera, bukan menempel topi 3D:
+
+- Mask rambut berasal dari `selfie_multiclass_256x256` lewat MediaPipe, diperbarui
+  16 kali per detik, lalu dihaluskan antar frame (`MASK_BLEND`) supaya tepinya
+  tidak berkedip.
+- Mask dikikis (minimum filter) sebelum dipakai. Model sering menilai kulit di
+  hairline dan alis sebagai rambut; tanpa pengikisan, warna bocor ke dahi dan
+  hasilnya terlihat seperti cat.
+- Mask diperkecil 4× (320×180) sebelum diunggah ke GPU. Ukuran aslinya selebar
+  video (1280×720 = 921 KB per frame) dan itu pemborosan untuk lapisan warna.
+- Terang tiap piksel dihitung dari **rasio terhadap rata-rata rambut**, lalu
+  dikalikan terang warna pilihan. Kalau terang dipetakan ke rentang tetap, semua
+  helai jatuh ke satu nada dan rambut kehilangan bayangan serta kilau.
+- Palet di `src/data/hairstyles.ts` sengaja memakai warna pewarna rambut (lebih
+  gelap dan pudar), bukan warna cat. Pirang terang di atas rambut gelap selalu
+  terlihat seperti topi.
+- Implementasi: `src/components/hair3d/hair-live.web.tsx` (shader),
+  `src/services/hairDetection/hair-video.web.ts` (mask).
 
 ## Galeri di Web
 
@@ -144,9 +195,9 @@ src/
   context/          # state sesi CutVision
   data/             # opsi tipe rambut & preferensi
   lib/              # kompresi/base64 foto, pemilih galeri (native & web)
-  services/         # face-landmark, klasifikasi, Gemini, try-on (mock/gemini/fal)
+  services/         # face-landmark, klasifikasi, Gemini, try-on (horde/pollinations/mock/gemini)
 scripts/
-  mock-ai-server.js # mock Gemini + DeepSeek + antrean Fal untuk testing tanpa biaya
+  mock-ai-server.js # mock Gemini + DeepSeek + try-on untuk testing tanpa biaya
 public/
   models/           # face_landmarker.task (disajikan sebagai /models/...)
 ```

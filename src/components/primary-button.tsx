@@ -31,11 +31,11 @@ const CONTAINER: Record<ButtonVariant, string> = {
 // warning upgrade NativeWind.
 const CONTAINER_SHADOW: Record<ButtonVariant, ViewStyle | undefined> = {
   gold: {
-    shadowColor: '#F59E0B',
-    shadowOpacity: 0.2,
-    shadowRadius: 15,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 8,
+    shadowColor: '#000000',
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
   },
   outline: undefined,
   danger: undefined,
@@ -83,7 +83,7 @@ export function PrimaryButton({
         </Text>
       </Pressable>
       {caption ? (
-        <Text className="mt-2 text-center text-xs text-white/45">{caption}</Text>
+        <Text className="mt-2 text-center text-[12px] text-white/55">{caption}</Text>
       ) : null}
     </View>
   );

@@ -78,20 +78,33 @@ export function pickGeminiAspectRatio(
 }
 
 /**
- * Prompt try-on dipakai bersama oleh Gemini dan Fal, supaya hasil kedua penyedia
- * sama-sama mengunci identitas wajah dan latar belakang foto asli.
+ * Prompt try-on dipakai bersama oleh Pollinations dan Gemini, supaya hasil kedua
+ * penyedia sama-sama mengunci identitas wajah dan latar belakang foto asli.
+ *
+ * `hairColor` berisi nama warna bahasa Inggris dari palet, atau `null` kalau
+ * pengguna memilih mempertahankan warna rambut aslinya.
  */
-export function buildTryOnPrompt(namaGaya: string, promptVisual: string): string {
+export function buildTryOnPrompt(
+  namaGaya: string,
+  promptVisual: string,
+  hairColor?: string | null,
+): string {
   return [
     'Edit the provided photo. Replace ONLY the hairstyle; everything else must stay identical.',
     '',
     `Target hairstyle: ${namaGaya}.`,
+    ...(hairColor ? [`Target hair color: ${hairColor}.`] : []),
     promptVisual.trim(),
     '',
     'Hard requirements:',
     '- Keep the exact same person: identical face shape, facial features, eyes, nose, mouth, jawline, facial hair, expression, skin tone, age, and gender.',
     '- Keep the exact same background, clothing, head pose, camera angle, framing, and lighting as the input photo. Ignore any conflicting camera or lighting suggestion above.',
     '- Change only the hair: match the target length, silhouette, texture, and direction. Keep a natural hairline, realistic strands, and believable shadows.',
+    ...(hairColor
+      ? [
+          `- Dye only the new hair ${hairColor}, from root to tip, with slightly darker roots and a natural sheen. Leave eyebrows, facial hair, and skin tone untouched.`,
+        ]
+      : []),
     '- The result must look photorealistic and unstyled, like a real photo of this same person with the new haircut.',
     '- Do not add text, watermarks, accessories, extra people, or a different environment.',
   ].join('\n');

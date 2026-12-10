@@ -36,7 +36,7 @@ export async function compressFacePhoto(uri: string): Promise<CompressedPhoto> {
 
 /**
  * Membaca foto sebagai base64 JPEG yang lebih besar dari versi analisis, supaya
- * detail wajah tetap tajam saat dipakai model image-to-image Fal.ai.
+ * detail wajah tetap tajam saat dipakai model image-to-image.
  */
 export async function readPhotoAsBase64(uri: string): Promise<string> {
   const context = ImageManipulator.ImageManipulator.manipulate(uri, {

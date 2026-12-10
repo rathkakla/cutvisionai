@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { AlertTriangle, Check, RotateCcw, ScanFace, WifiOff } from 'lucide-react-native';
+import { AlertTriangle, Check, RotateCcw, WifiOff } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -33,11 +33,7 @@ interface PipelineError {
   message: string;
 }
 
-const STAGES = [
-  'Mendeteksi landmark & mengukur rasio wajah...',
-  'Meminta rekomendasi ke Gemini...',
-  'Menyusun panduan untuk barber...',
-];
+const STAGES = ['Mengukur wajah', 'Mencari gaya di Gemini', 'Menyusun panduan barber'];
 
 const PROGRESS_BY_PHASE: Record<Exclude<Phase, 'error'>, number> = {
   detecting: 12,
@@ -69,23 +65,23 @@ function stageForPhase(phase: Phase): number {
 function errorHint(code: PipelineError['code']): string {
   switch (code) {
     case 'capture':
-      return 'Ambil foto ulang dengan pencahayaan cukup, wajah sendirian, dan kepala tegak menghadap kamera.';
+      return 'Ambil foto ulang: cahaya cukup, satu wajah, kepala tegak.';
     case 'missing-key':
-      return 'Tambahkan EXPO_PUBLIC_GEMINI_API_KEY=AQ... di file .env, lalu restart Expo.';
+      return 'Isi EXPO_PUBLIC_GEMINI_API_KEY di file .env, lalu restart Expo.';
     case 'network':
-      return 'Periksa koneksi internet lalu coba lagi.';
+      return 'Periksa koneksi internet, lalu coba lagi.';
     case 'timeout':
-      return 'Koneksi ke Gemini terlalu lama. Coba lagi saat jaringan lebih stabil.';
+      return 'Koneksi ke Gemini lambat. Coba lagi.';
     case 'rate-limit':
-      return 'Kuota harian Gemini untuk akun ini sedang penuh. Tunggu beberapa saat atau ganti model di EXPO_PUBLIC_GEMINI_MODEL.';
+      return 'Kuota Gemini penuh. Tunggu sebentar atau ganti model di EXPO_PUBLIC_GEMINI_MODEL.';
     case 'unavailable':
-      return 'Model Gemini sedang sibuk. Tekan Coba Lagi — aplikasi otomatis mencoba model lain.';
+      return 'Model Gemini sibuk. Coba Lagi, aplikasi pindah model otomatis.';
     case 'http':
-      return 'Periksa API key dan nama model Gemini, lalu coba lagi.';
+      return 'Periksa API key dan nama model, lalu coba lagi.';
     case 'invalid-response':
-      return 'Format jawaban Gemini tidak sesuai. Tekan Coba Lagi untuk meminta ulang.';
+      return 'Jawaban Gemini tidak sesuai format. Coba Lagi.';
     default:
-      return 'Terjadi kendala tak terduga. Coba lagi atau kembali ke layar scan.';
+      return 'Ada kendala. Coba lagi atau kembali ke scan.';
   }
 }
 
@@ -112,7 +108,7 @@ export default function AnalyzingScreen() {
   const previewWidth = Math.min(windowWidth - 48, previewHeight * (4 / 5), 320);
 
   useEffect(() => {
-    // Di mode barber preferensi gaya boleh kosong — Gemini diberi arahan netral.
+    // Di mode barber preferensi gaya boleh kosong; Gemini diberi arahan netral.
     const hasPreference = Boolean(preference) || barberMode;
 
     if (!photo || !hairType || !hasPreference) {
@@ -299,11 +295,6 @@ export default function AnalyzingScreen() {
       <SafeAreaView edges={['top', 'bottom']} className="flex-1 px-6">
         <View className="flex-row items-center justify-between pt-2">
           <Wordmark size="sm" />
-          <View className="rounded-full border border-gold-line bg-gold-soft px-3 py-1.5">
-            <Text className="text-[10px] font-semibold tracking-wide text-gold">
-              {phase === 'error' ? 'ANALISIS GAGAL' : 'AI PROCESSING'}
-            </Text>
-          </View>
         </View>
 
         <ScrollView
@@ -312,32 +303,24 @@ export default function AnalyzingScreen() {
           contentContainerStyle={{ paddingBottom: 12, flexGrow: 1 }}>
           <View className="items-center pt-4">
             <View className="items-center">
-              <View className="flex-row items-center gap-2">
-                <ScanFace size={16} color="#F59E0B" />
-                <Text className="text-[11px] font-bold uppercase tracking-widest text-gold">
-                  {phase === 'error' ? 'Belum selesai' : 'Menganalisis'}
-                </Text>
-              </View>
-              <Text className="mt-2 text-center text-[22px] font-extrabold text-white">
+              <Text className="text-center text-[22px] font-bold text-white">
                 {phase === 'error'
-                  ? 'Hampir jadi, satu langkah lagi'
+                  ? 'Satu langkah lagi'
                   : phase === 'done'
-                    ? 'Rekomendasi siap!'
-                    : 'Sebentar, wajahmu sedang dibaca'}
+                    ? 'Rekomendasi siap'
+                    : 'Membaca wajahmu'}
+              </Text>
+              <Text className="mt-1 text-center text-[12px] text-white/60">
+                {phase === 'error' ? 'Analisis terhenti' : 'Tahan sebentar, jangan tutup layar.'}
               </Text>
             </View>
 
             <View
               onLayout={handleFrameLayout}
-              className="mt-5 overflow-hidden rounded-3xl border border-gold-line bg-ink-card"
+              className="mt-5 overflow-hidden rounded-2xl border border-ink-border bg-ink-card"
               style={{
                 width: previewWidth,
                 height: previewHeight,
-                shadowColor: '#F59E0B',
-                shadowOpacity: 0.18,
-                shadowRadius: 24,
-                shadowOffset: { width: 0, height: 10 },
-                elevation: 8,
               }}>
               <Image
                 source={{ uri: photo.uri }}
@@ -476,9 +459,7 @@ export default function AnalyzingScreen() {
               <View className="absolute bottom-3 left-0 right-0 items-center">
                 <View className="flex-row items-center gap-1.5 rounded-full border border-white/15 bg-black/50 px-3 py-1">
                   <View className="h-1.5 w-1.5 rounded-full bg-gold" />
-                  <Text className="text-[10px] font-medium text-white/75">
-                    Foto tetap di perangkat
-                  </Text>
+                  <Text className="text-[10px] font-medium text-white/80">Diproses di perangkat</Text>
                 </View>
               </View>
             </View>
@@ -487,28 +468,19 @@ export default function AnalyzingScreen() {
               <View className="mt-4 w-full max-w-sm rounded-2xl border border-ink-border bg-ink-card p-4">
                 <View className="flex-row items-center justify-between gap-3">
                   <View className="flex-1">
-                    <Text className="text-[9.5px] font-bold uppercase tracking-widest text-white/40">
-                      Bentuk wajah terdeteksi
-                    </Text>
-                    <Text className="mt-1 text-[20px] font-extrabold text-white">
+                    <Text className="text-[11px] text-white/55">Bentuk wajah</Text>
+                    <Text className="mt-0.5 text-[20px] font-bold text-white">
                       {analysis.faceShape}
                     </Text>
                   </View>
                   <View className="items-end gap-1">
-                    <View
-                      className={`rounded-full px-2.5 py-1 ${
-                        analysis.source === 'mediapipe'
-                          ? 'bg-gold-soft'
-                          : 'bg-white/[0.06]'
+                    <Text
+                      className={`text-[10px] font-medium ${
+                        analysis.source === 'mediapipe' ? 'text-gold' : 'text-white/55'
                       }`}>
-                      <Text
-                        className={`text-[9.5px] font-semibold ${
-                          analysis.source === 'mediapipe' ? 'text-gold' : 'text-white/50'
-                        }`}>
-                        {sourceLabel}
-                      </Text>
-                    </View>
-                    <Text className="text-[9.5px] text-white/35">
+                      {sourceLabel}
+                    </Text>
+                    <Text className="text-[10px] text-white/55">
                       {CONFIDENCE_LABEL[analysis.confidence]}
                     </Text>
                   </View>
@@ -520,23 +492,19 @@ export default function AnalyzingScreen() {
                     { label: 'Dahi', value: analysis.measurements.ratios.foreheadToCheek },
                     { label: 'Rahang', value: analysis.measurements.ratios.jawToCheek },
                   ].map((item) => (
-                    <View
-                      key={item.label}
-                      className="flex-1 rounded-xl border border-white/5 bg-white/[0.03] px-2 py-2">
-                      <Text className="text-[9px] uppercase tracking-wide text-white/35">
-                        {item.label}
-                      </Text>
+                    <View key={item.label} className="flex-1 rounded-lg bg-ink-soft px-2 py-2">
+                      <Text className="text-[10px] text-white/55">{item.label}</Text>
                       <Text className="mt-0.5 text-[14px] font-bold text-gold-light">
-                        {showRatios ? `${formatRatio(item.value)}×` : '—'}
+                        {showRatios ? `${formatRatio(item.value)}×` : '-'}
                       </Text>
                     </View>
                   ))}
                 </View>
 
-                <Text className="mt-2.5 text-[10px] leading-4 text-white/35">
+                <Text className="mt-2.5 text-[10.5px] leading-4 text-white/55">
                   {showRatios
-                    ? 'Rasio terhadap lebar tulang pipi. '
-                    : 'Angka rasio disembunyikan karena foto tidak diukur dengan landmark. '}
+                    ? 'Rasio terhadap lebar pipi. '
+                    : 'Rasio tidak dihitung tanpa landmark. '}
                   {analysis.note}
                 </Text>
               </View>
@@ -558,7 +526,7 @@ export default function AnalyzingScreen() {
                 <Text className="mt-2 text-[12px] leading-5 text-white/70">
                   {pipelineError.message}
                 </Text>
-                <Text className="mt-2 text-[10.5px] leading-4 text-white/40">
+                <Text className="mt-2 text-[10.5px] leading-4 text-white/55">
                   {errorHint(pipelineError.code)}
                 </Text>
 
@@ -603,7 +571,7 @@ export default function AnalyzingScreen() {
                       </View>
                       <Text
                         className={`flex-1 text-[12px] ${
-                          isDone || isActive ? 'text-white/85' : 'text-white/35'
+                          isDone || isActive ? 'text-white/85' : 'text-white/50'
                         }`}>
                         {label}
                       </Text>
@@ -623,9 +591,9 @@ export default function AnalyzingScreen() {
             />
           </View>
           <View className="mt-2 flex-row items-center justify-between">
-            <Text className="text-[10px] text-white/35">
+            <Text className="text-[10px] text-white/55">
               {phase === 'recommending'
-                ? 'Menghubungi Gemini · hanya teks yang dikirim'
+                ? 'Gemini: hanya teks yang dikirim'
                 : phase === 'detecting'
                   ? 'Memproses di perangkat'
                   : phase === 'error'

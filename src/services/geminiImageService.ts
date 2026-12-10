@@ -18,6 +18,8 @@ const SUPPORTED_ASPECT_RATIOS = new Set(['1:1', '2:3', '3:2', '3:4', '4:3', '9:1
 export interface GeminiTryOnOptions {
   signal?: AbortSignal;
   aspectRatio?: TryOnAspectRatio;
+  /** Nama warna bahasa Inggris; `null`/kosong berarti warna rambut asli. */
+  hairColor?: string | null;
 }
 
 function getApiKey(): string {
@@ -127,7 +129,7 @@ export async function generateGeminiTryOn(
         role: 'user',
         parts: [
           { inline_data: { mime_type: 'image/jpeg', data: toBase64(base64FotoWajah) } },
-          { text: buildTryOnPrompt(namaGaya, promptVisual) },
+          { text: buildTryOnPrompt(namaGaya, promptVisual, options.hairColor) },
         ],
       },
     ],

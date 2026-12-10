@@ -1,4 +1,4 @@
-import { Scissors, Sparkles } from 'lucide-react-native';
+import { Scissors } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 
 interface BrandMarkProps {
@@ -8,13 +8,9 @@ interface BrandMarkProps {
 export function BrandMark({ size = 72 }: BrandMarkProps) {
   return (
     <View
-      className="relative items-center justify-center rounded-3xl border border-gold/30 bg-gold-soft shadow-lg shadow-gold/20"
+      className="items-center justify-center rounded-2xl border border-gold/30 bg-gold-soft"
       style={{ width: size, height: size }}>
-      {/* Subtle decorative dot/sparkle */}
-      <View className="absolute top-2 right-2">
-        <Sparkles size={size * 0.18} color="#FBBF24" opacity={0.8} />
-      </View>
-      <Scissors color="#F59E0B" size={size * 0.48} strokeWidth={2} />
+      <Scissors color="#F59E0B" size={size * 0.46} strokeWidth={2} />
     </View>
   );
 }
@@ -29,7 +25,7 @@ export function Wordmark({ size = 'lg', subtitle }: WordmarkProps) {
 
   return (
     <View className="items-center">
-      <View className="flex-row items-center justify-center gap-1.5">
+      <View className="flex-row items-baseline gap-1">
         <Text
           className={
             isLarge
@@ -38,23 +34,21 @@ export function Wordmark({ size = 'lg', subtitle }: WordmarkProps) {
           }>
           CutVision
         </Text>
-        <View className="rounded-lg bg-gold/15 border border-gold/30 px-2 py-0.5">
-          <Text
-            className={
-              isLarge
-                ? 'text-xl font-black tracking-wider text-gold'
-                : 'text-xs font-black tracking-wider text-gold'
-            }>
-            AI
-          </Text>
-        </View>
+        <Text
+          className={
+            isLarge
+              ? 'text-base font-bold tracking-wide text-gold'
+              : 'text-[11px] font-bold tracking-wide text-gold'
+          }>
+          AI
+        </Text>
       </View>
       {subtitle ? (
         <Text
           className={
             isLarge
-              ? 'mt-2 text-center text-sm font-medium text-white/60'
-              : 'mt-0.5 text-[11px] font-medium tracking-wide text-white/50'
+              ? 'mt-1 text-center text-sm text-white/65'
+              : 'mt-0.5 text-[11px] text-white/60'
           }>
           {subtitle}
         </Text>

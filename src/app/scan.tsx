@@ -7,9 +7,10 @@ import {
   CameraOff,
   ImagePlus,
   RefreshCw,
+  ScanFace,
+  ScanSearch,
   Scissors,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -23,8 +24,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Chip } from '@/components/chip';
 import { FaceGuideOverlay } from '@/components/face-guide-overlay';
+import { HairTypeIcon } from '@/components/icons/hair-icons';
+import { OptionRow, OptionTile } from '@/components/option-tile';
 import { PrimaryButton } from '@/components/primary-button';
 import { ScreenHeader } from '@/components/screen-header';
 import { SectionHeading } from '@/components/section-heading';
@@ -37,6 +39,7 @@ import {
 } from '@/data/hairstyles';
 import { compressFacePhoto } from '@/lib/image';
 import { pickPhotoFromLibrary } from '@/lib/photo-picker';
+import { detectHairType } from '@/services/hairDetection/hair';
 
 interface LocalPhoto {
   uri: string;
@@ -61,6 +64,15 @@ export default function ScanScreen() {
   const [pickedPhoto, setPickedPhoto] = useState<LocalPhoto | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [isDetectingHair, setIsDetectingHair] = useState(false);
+  const [hairGuess, setHairGuess] = useState<{
+    type: HairTypeId;
+    confidence: 'low' | 'medium';
+  } | null>(null);
+
+  // Naik setiap kali pengguna memilih tipe rambut sendiri, supaya hasil deteksi
+  // yang selesai belakangan tidak menimpa pilihan itu.
+  const detectToken = useRef(0);
 
   const { hairType, preference, barberMode, setPhoto, setHairType, setPreference } = useCutVision();
 
@@ -110,6 +122,7 @@ export default function ScanScreen() {
 
       if (outcome.status === 'picked') {
         setPickedPhoto(outcome.photo);
+        setHairGuess(null);
         // Kamera otomatis nonaktif selama foto galeri dipakai; tanda ini memaksa
         // "Kamera siap" dihitung ulang saat pengguna kembali ke mode kamera.
         setCameraReady(false);
@@ -147,6 +160,57 @@ export default function ScanScreen() {
     return { uri: captured.uri, width: captured.width, height: captured.height };
   };
 
+  /**
+   * Menebak tipe rambut dari siluet lewat segmentasi MediaPipe di perangkat.
+   * Hasilnya saran, bukan keputusan: pengguna tetap bisa mengoreksi dengan satu ketuk.
+   */
+  const detectHair = async () => {
+    if (isDetectingHair) {
+      return;
+    }
+
+    const token = ++detectToken.current;
+    setIsDetectingHair(true);
+    setMessage(null);
+
+    try {
+      const source = pickedPhoto ?? (await takePhoto());
+      const compressed = await compressFacePhoto(source.uri);
+      const guess = await detectHairType({
+        uri: compressed.uri,
+        width: compressed.width || source.width,
+        height: compressed.height || source.height,
+      });
+
+      if (token !== detectToken.current) {
+        return;
+      }
+
+      if (!guess) {
+        setHairGuess(null);
+        setMessage('Rambut belum cukup terlihat di foto ini. Pilih manual di bawah.');
+        return;
+      }
+
+      setHairType(guess.type);
+      setHairGuess({ type: guess.type, confidence: guess.confidence });
+    } catch {
+      if (token !== detectToken.current) {
+        return;
+      }
+      setHairGuess(null);
+      setMessage('Deteksi otomatis gagal di perangkat ini. Pilih manual di bawah.');
+    } finally {
+      setIsDetectingHair(false);
+    }
+  };
+
+  const chooseHairType = (id: HairTypeId) => {
+    detectToken.current += 1;
+    setHairGuess(null);
+    setHairType(id);
+  };
+
   const handleAnalyze = async () => {
     if (!hairType) {
       setMessage('Pilih tipe rambut asli kamu dulu.');
@@ -181,17 +245,13 @@ export default function ScanScreen() {
     }
   };
 
-  const selectedHair = HAIR_TYPE_OPTIONS.find((option) => option.id === hairType);
   const isCameraLive = Boolean(permission?.granted && isFocused && !pickedPhoto && !cameraError);
-  const buttonCaption = !pickedPhoto
-    ? 'Foto akan dikompres ke lebar maks 800px sebelum dianalisis.'
-    : 'Menggunakan foto dari galeri. Kamu bisa ganti kapan saja.';
 
   return (
     <View className="flex-1 bg-ink">
       <SafeAreaView edges={['top', 'bottom']} className="flex-1">
         <View className="px-6 pt-2">
-          <ScreenHeader title="Scan Wajah" step="Langkah 1 · 2" />
+          <ScreenHeader title="Scan wajah" step="Langkah 1" />
         </View>
 
         <ScrollView
@@ -200,18 +260,16 @@ export default function ScanScreen() {
           contentContainerStyle={{ paddingBottom: 32 }}>
           <View className="w-full max-w-lg self-center px-6">
             {barberMode ? (
-              <View className="mt-3 flex-row items-center gap-2 rounded-2xl border border-gold/40 bg-gold-soft px-3.5 py-2.5">
+              <View className="mt-3 flex-row items-center gap-2 rounded-xl border border-ink-border bg-ink-card px-3.5 py-2.5">
                 <Scissors size={14} color="#F59E0B" />
-                <Text className="flex-1 text-[11px] leading-4 text-gold">
-                  Mode Barber aktif — preferensi gaya tidak wajib. Hasil akan menampilkan panduan
-                  cukur ukuran besar untuk ditunjukkan ke barber.
+                <Text className="flex-1 text-[11.5px] leading-4 text-white/70">
+                  Mode barber: preferensi opsional, hasil berisi panduan teknis.
                 </Text>
               </View>
             ) : null}
 
-            <Text className="mt-4 text-[13px] leading-5 text-white/45">
-              Hadapkan wajah ke kamera depan dengan pencahayaan cukup. Tidak perlu senyum,
-              cukup ekspresi santai.
+            <Text className="mt-4 text-[12.5px] leading-5 text-white/60">
+              Wajah di dalam bingkai, cahaya cukup.
             </Text>
 
             <View className="mt-4 overflow-hidden rounded-3xl border border-ink-border bg-ink-card">
@@ -242,7 +300,7 @@ export default function ScanScreen() {
                     {!permission ? (
                       <>
                         <ActivityIndicator color="#F59E0B" />
-                        <Text className="mt-3 text-center text-xs text-white/50">
+                        <Text className="mt-3 text-center text-xs text-white/60">
                           Menyiapkan kamera...
                         </Text>
                       </>
@@ -252,8 +310,8 @@ export default function ScanScreen() {
                         <Text className="mt-3 text-center text-sm font-semibold text-white">
                           Kamera sedang tidak aktif
                         </Text>
-                        <Text className="mt-1 text-center text-xs leading-5 text-white/45">
-                          Coba aktifkan ulang, atau pilih foto langsung dari galeri.
+                        <Text className="mt-1 text-center text-xs leading-5 text-white/60">
+                          Coba aktifkan ulang atau pilih dari galeri.
                         </Text>
                         <Pressable
                           accessibilityRole="button"
@@ -275,10 +333,10 @@ export default function ScanScreen() {
                         <Text className="mt-4 text-center text-sm font-bold text-white">
                           {permission.canAskAgain ? 'Izinkan akses kamera' : 'Izin kamera diblokir'}
                         </Text>
-                        <Text className="mt-1 text-center text-xs leading-5 text-white/45">
+                        <Text className="mt-1 text-center text-xs leading-5 text-white/60">
                           {permission.canAskAgain
-                            ? 'Kamera depan hanya dipakai untuk memindai wajah saat ini juga.'
-                            : 'Aktifkan izin kamera lewat pengaturan HP, atau pilih foto dari galeri.'}
+                            ? 'Kamera depan hanya dipakai untuk memindai wajah.'
+                            : 'Aktifkan izin lewat pengaturan HP, atau pilih dari galeri.'}
                         </Text>
                         <Pressable
                           accessibilityRole="button"
@@ -318,9 +376,7 @@ export default function ScanScreen() {
                 {pickedPhoto ? (
                   <>
                     <View className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/50 px-3 py-1">
-                      <Text className="text-[10px] font-semibold tracking-wide text-white/80">
-                        FOTO GALERI
-                      </Text>
+                      <Text className="text-[10px] font-medium text-white/80">Foto galeri</Text>
                     </View>
                     <Pressable
                       accessibilityRole="button"
@@ -344,103 +400,102 @@ export default function ScanScreen() {
                     cameraError ? 'bg-danger' : 'bg-emerald-400'
                   }`}
                 />
-                <Text className="text-[11px] text-white/45">
+                <Text className="text-[11px] text-white/60">
                   {cameraError
-                    ? 'Kamera bermasalah, gunakan galeri.'
+                    ? 'Kamera bermasalah, pakai galeri.'
                     : pickedPhoto
                       ? 'Foto galeri siap dianalisis.'
-                      : 'Kamera depan · mode potret'}
+                      : 'Kamera depan'}
                 </Text>
               </View>
               <Pressable
                 accessibilityRole="button"
                 onPress={pickFromGallery}
-                className="flex-row items-center gap-1.5 rounded-full border border-ink-border bg-ink-card px-3 py-2">
+                className="min-h-[44px] flex-row items-center gap-1.5 rounded-full border border-ink-border bg-ink-card px-3 py-2">
                 <ImagePlus size={13} color="#F59E0B" />
                 <Text className="text-[11px] font-semibold text-white/80">
-                  Pilih dari Galeri
+                  Galeri
                 </Text>
               </Pressable>
             </View>
 
             <View className="mt-7 gap-3">
-              <SectionHeading
-                title="Tipe Rambut Asli"
-                required
-                hint="Pilih yang paling mirip dengan rambutmu saat ini."
-              />
-              <View className="flex-row flex-wrap gap-2">
-                {HAIR_TYPE_OPTIONS.map((option) => (
-                  <Chip
-                    key={option.id}
-                    label={option.label}
-                    selected={hairType === option.id}
-                    onPress={() => setHairType(option.id as HairTypeId)}
-                  />
+              <View className="flex-row items-center justify-between gap-3">
+                <SectionHeading title="Tipe rambut" required />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ busy: isDetectingHair, disabled: isDetectingHair }}
+                  disabled={isDetectingHair}
+                  onPress={detectHair}
+                  className={`min-h-[44px] flex-row items-center gap-1.5 rounded-full border px-3 py-2 ${
+                    isDetectingHair
+                      ? 'border-ink-border bg-ink-card'
+                      : 'border-gold-line bg-gold-soft active:opacity-80'
+                  }`}>
+                  {isDetectingHair ? (
+                    <ActivityIndicator size="small" color="#F59E0B" />
+                  ) : (
+                    <ScanSearch size={13} color="#F59E0B" />
+                  )}
+                  <Text
+                    className={`text-[11px] font-bold ${
+                      isDetectingHair ? 'text-white/50' : 'text-gold'
+                    }`}>
+                    {isDetectingHair ? 'Membaca...' : 'Deteksi otomatis'}
+                  </Text>
+                </Pressable>
+              </View>
+              <View className="gap-2">
+                {[HAIR_TYPE_OPTIONS.slice(0, 3), HAIR_TYPE_OPTIONS.slice(3)].map((row) => (
+                  <View key={row[0].id} className="flex-row gap-2">
+                    {row.map((option) => (
+                      <OptionTile
+                        key={option.id}
+                        label={option.label}
+                        selected={hairType === option.id}
+                        onPress={() => chooseHairType(option.id as HairTypeId)}
+                        icon={(color) => <HairTypeIcon type={option.id} color={color} />}
+                      />
+                    ))}
+                    {row.length < 3 ? <View className="flex-1" /> : null}
+                  </View>
                 ))}
               </View>
-              <Text className="text-[11px] leading-4 text-white/40">
-                {selectedHair
-                  ? selectedHair.hint
-                  : 'Belum dipilih — ini wajib supaya rekomendasinya tidak asal.'}
-              </Text>
+              {hairGuess ? (
+                <Text className="text-[11px] leading-4 text-gold">
+                  Terdeteksi{' '}
+                  {HAIR_TYPE_OPTIONS.find((option) => option.id === hairGuess.type)?.label ??
+                    hairGuess.type}
+                  {' '}
+                  ({hairGuess.confidence === 'medium' ? 'keyakinan sedang' : 'keyakinan rendah'}).
+                  Ketuk pilihan lain kalau tidak cocok.
+                </Text>
+              ) : (
+                <Text className="text-[11px] leading-4 text-white/55">
+                  Tidak yakin? Deteksi otomatis membaca siluet rambut.
+                </Text>
+              )}
             </View>
 
             <View className="mt-7 gap-3">
-              <SectionHeading
-                title="Preferensi Gaya"
-                required={!barberMode}
-                hint={
-                  barberMode
-                    ? 'Opsional di mode barber — kosongkan kalau pelanggan tidak punya permintaan khusus.'
-                    : 'Mau terlihat seperti apa setelah keluar dari barbershop?'
-                }
-              />
+              <SectionHeading title="Preferensi gaya" required={!barberMode} />
               <View className="gap-2.5">
                 {[PREFERENCE_OPTIONS.slice(0, 2), PREFERENCE_OPTIONS.slice(2)].map((row) => (
                   <View key={row[0].id} className="flex-row gap-2.5">
-                    {row.map((option) => {
-                      const selected = preference === option.id;
-                      return (
-                        <Pressable
-                          key={option.id}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected }}
-                          onPress={() => setPreference(option.id as PreferenceId)}
-                          className={`flex-1 rounded-2xl border p-3 ${
-                            selected
-                              ? 'border-gold bg-gold-soft'
-                              : 'border-ink-border bg-ink-card'
-                          }`}>
-                          <View className="flex-row items-center justify-between gap-2">
-                            <Text
-                              className={`flex-1 text-[12.5px] font-bold ${
-                                selected ? 'text-gold-light' : 'text-white/85'
-                              }`}>
-                              {option.label}
-                            </Text>
-                            <View
-                              className={`h-3.5 w-3.5 rounded-full border ${
-                                selected
-                                  ? 'border-gold bg-gold'
-                                  : 'border-white/20 bg-transparent'
-                              }`}
-                            />
-                          </View>
-                          <Text className="mt-1 text-[10.5px] leading-4 text-white/40">
-                            {option.hint}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
+                    {row.map((option) => (
+                      <OptionRow
+                        key={option.id}
+                        label={option.shortLabel ?? option.label}
+                        selected={preference === option.id}
+                        onPress={() => setPreference(option.id as PreferenceId)}
+                      />
+                    ))}
                   </View>
                 ))}
               </View>
               {barberMode ? (
-                <Text className="text-[11px] leading-4 text-white/40">
-                  {preference
-                    ? 'Preferensi tetap dipakai sebagai arahan tambahan untuk barber.'
-                    : 'Kosong: Gemini akan memilih gaya paling aman dan paling mudah dieksekusi barber.'}
+                <Text className="text-[11px] leading-4 text-white/55">
+                  Kosongkan kalau tidak ada permintaan khusus.
                 </Text>
               ) : null}
             </View>
@@ -454,18 +509,17 @@ export default function ScanScreen() {
 
             <View className="mt-6">
               <PrimaryButton
-                label="Analisis Gaya Rambut"
-                icon={<Sparkles size={17} color="#121212" />}
+                label="Analisis"
+                icon={<ScanFace size={17} color="#121212" />}
                 loading={isProcessing}
                 onPress={handleAnalyze}
-                caption={buttonCaption}
               />
             </View>
 
             <View className="mt-4 flex-row items-center justify-center gap-1.5">
-              <ShieldCheck size={12} color="#4A4A4A" />
-              <Text className="text-[10.5px] text-white/30">
-                Foto hanya ada di memori perangkat selama sesi ini.
+              <ShieldCheck size={12} color="#7C8798" />
+              <Text className="text-[10.5px] text-white/55">
+                Foto diproses di perangkat.
               </Text>
             </View>
           </View>

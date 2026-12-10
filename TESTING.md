@@ -2,7 +2,7 @@
 
 Dokumen ini menjelaskan cara mengecek aplikasi dari level kode sampai alur UI,
 termasuk menguji seluruh skenario sukses dan gagal **tanpa memakai kuota Gemini
-atau Fal.ai**. Semua perintah ditulis untuk PowerShell (Windows), tapi juga jalan
+atau Pollinations**. Semua perintah ditulis untuk PowerShell (Windows), tapi juga jalan
 di macOS/Linux dengan sedikit penyesuaian.
 
 ---
@@ -38,7 +38,7 @@ Remove-Item -Recurse -Force dist, dist-native
 ## 2. Uji alur lengkap dengan mock server (tanpa biaya API)
 
 Mock server bawaan repo ini meniru **Gemini** (`/v1beta/models/{model}:generateContent`),
-**Fal.ai** (antrean submit/status), dan DeepSeek lama.
+**try-on Pollinations** (`POST /v1/images/edits`), dan DeepSeek lama.
 
 ### 2a. Siapkan `.env` untuk testing
 
@@ -46,7 +46,7 @@ Mock server bawaan repo ini meniru **Gemini** (`/v1beta/models/{model}:generateC
 EXPO_PUBLIC_GEMINI_API_KEY=test-key
 EXPO_PUBLIC_GEMINI_BASE_URL=http://localhost:8787/v1beta
 EXPO_PUBLIC_TRYON_MODE=mock
-EXPO_PUBLIC_FAL_PROXY_URL=http://localhost:8787/fal-api
+EXPO_PUBLIC_MOCK_TRYON_URL=http://localhost:8787
 ```
 
 Catatan penting:
@@ -54,7 +54,7 @@ Catatan penting:
 - `EXPO_PUBLIC_GEMINI_BASE_URL` mengarahkan rekomendasi ke mock, jadi **tidak perlu**
   key asli dan tidak memakai kuota.
 - `EXPO_PUBLIC_TRYON_MODE=mock` membuat try-on memakai gambar contoh dari mock.
-  UI **wajib** menampilkan label `CONTOH RENDER · BUKAN HASIL AI`.
+  UI **wajib** menampilkan label `CONTOH RENDER`.
 - Semua variabel `EXPO_PUBLIC_*` dibaca **saat bundling**. Setelah mengubah `.env`,
   wajib restart `npx expo start`, bukan hanya reload browser.
 
@@ -68,8 +68,8 @@ Output yang benar:
 
 ```
 Mock AI siap di http://localhost:8787
-  Gemini   : http://localhost:8787/v1beta/models/{model}:generateContent
-  Fal proxy: http://localhost:8787/fal-api
+  DeepSeek : http://localhost:8787/chat/completions
+  Try-on   : http://localhost:8787/v1/images/edits
   Kesehatan: http://localhost:8787/health
 ```
 
@@ -79,7 +79,7 @@ Cek cepat dari terminal lain:
 Invoke-WebRequest http://localhost:8787/health -UseBasicParsing | Select-Object -ExpandProperty Content
 ```
 
-Harapan: ada field `geminiMode`, `geminiCount`, `falMode`, dan `falProxyPath`.
+Harapan: ada field `geminiMode`, `geminiCount`, `tryOnMode`, dan `tryOnCount`.
 
 ### 2c. Jalankan aplikasi web
 
@@ -109,11 +109,23 @@ Centang semuanya; kalau ada yang gagal, bagian 6 menjelaskan cara membaca gejala
 - [ ] Menutup dialog tanpa memilih foto tidak membuat layar macet; tombol **Pilih dari
       Galeri** masih membuka dialog lagi.
 - [ ] Memilih file yang bukan gambar (mis. `.jpg` berisi teks, atau HEIC di Chrome)
-      menampilkan pesan "Foto itu tidak bisa dibaca browser ini…" — aplikasi tidak macet.
+      menampilkan pesan "Foto itu tidak bisa dibaca browser ini…", aplikasi tidak macet.
 - [ ] Foto besar (mis. 3000×3750) tetap terkirim ke analisis dan tampil sebagai versi
       kompres 800px.
-- [ ] Chip tipe rambut: memilih satu menampilkan hint-nya; yang lain tidak aktif.
-- [ ] Kartu preferensi: hanya satu yang aktif (border emas + titik penuh).
+- [ ] Kartu ikon tipe rambut (5): hanya satu yang aktif (border emas, ikon dan label
+      berubah warna), baris kedua tetap selebar baris pertama.
+- [ ] Tombol **Deteksi otomatis** di samping judul "Tipe Rambut Asli": saat ditekan
+      berubah jadi "Membaca..." dengan spinner, lalu memilih salah satu kartu rambut.
+- [ ] Setelah deteksi muncul baris "Perkiraan dari siluet: {tipe}, keyakinan
+      rendah/sedang. Ketuk pilihan lain kalau tidak cocok."
+- [ ] Mengetuk kartu rambut lain menghapus baris perkiraan (koreksi satu ketuk) dan
+      kartu itu menjadi aktif.
+- [ ] Foto dengan rambut sedikit di frame menampilkan "Rambut belum cukup terlihat di
+      foto ini. Pilih manual di bawah." dan aplikasi tetap bisa dianalisis setelah
+      memilih tipe manual.
+- [ ] Deteksi berjalan tanpa mengunggah foto: tidak ada request jaringan ke server
+      selain model `.tflite` dan runtime MediaPipe dari CDN.
+- [ ] Kartu preferensi: hanya satu yang aktif (border emas + titik centang penuh).
 - [ ] Menekan **Analisis Gaya Rambut** tanpa tipe rambut/preferensi menampilkan pesan
       merah yang jelas (bukan crash).
 
@@ -129,22 +141,60 @@ Centang semuanya; kalau ada yang gagal, bagian 6 menjelaskan cara membaca gejala
 **Layar Result (`/result`)**
 
 - [ ] Badge bentuk wajah memakai **hasil pengukuran sendiri**, bukan jawaban model.
-- [ ] Teks "{n} opsi dari Gemini" tampil, dan nama gaya **bukan** tiga nama hardcoded
-      mock (`Textured French Crop`, `Short Taper dengan Tekstur`, `Modern Side Part Rendah`)
-      kalau memakai API asli.
+- [ ] Teks "{n} opsi yang cocok dengan wajah dan rambutmu." tampil, dan nama gaya **bukan**
+      tiga nama hardcoded mock (`Textured French Crop`, `Short Taper dengan Tekstur`,
+      `Modern Side Part Rendah`) kalau memakai API asli.
 - [ ] Chip "Diukur dari 478 landmark MediaPipe" tampil berwarna hijau.
-- [ ] Mode `mock`: label `CONTOH RENDER · BUKAN HASIL AI` + hint "Mode contoh:" tampil.
+- [ ] Mode `mock`: label `CONTOH RENDER` + hint "Mode contoh:" tampil.
 - [ ] Tombol **Prompt Visual (English)** membuka/menutup teks prompt.
 - [ ] **Hapus Foto & Ulangi** langsung kembali ke `/`; foto asli dan semua hasil
       simulasi hilang dari memori (tab tidak menampilkan gambar lama saat sesi baru).
+- [ ] Tombol **Coba filter rambut** membuka `/live`.
+
+**Layar Filter Rambut (`/live`, web saja)**
+
+- [ ] Di web, kamera depan menyala dan label "Filter rambut" tampil di kiri atas.
+- [ ] Saat model masih dimuat, muncul "Menyiapkan kamera...". Segmenter dimuat lebih dulu,
+      kamera menyusul. Urutan ini disengaja: kalau `<video>` sudah memutar frame,
+      inisialisasi segmenter rambut menggantung tanpa error.
+- [ ] Saat kepala terlihat, teks "Arahkan kepala ke kamera" hilang dan titik di label
+      berubah hijau.
+- [ ] Memilih warna (Hitam, Cokelat, Pirang, Merah, Abu) langsung mengubah warna rambut
+      asli di kamera. Tidak ada topi atau kubah 3D: siluet, helai, dan gerakan rambut tetap
+      milik pengguna.
+- [ ] Tepi warna mengikuti helai rambut, tanpa garis lingkaran keras di dahi.
+- [ ] Rambut panjang ikut diwarnai sampai ujungnya, tidak berhenti di alis.
+- [ ] "Asli" mengembalikan tampilan kamera tanpa warna.
+- [ ] Warna pilihan bertahan saat layar ditinggalkan: di `/result` muncul
+      "Warna: <nama>. Ubah di filter rambut." dan warna itu ikut dikirim ke prompt
+      try-on. Mengubah warna membuang simulasi lama, bukan menampilkan hasil warna lama.
+- [ ] Menekan **Kembali** menghentikan kamera: jumlah elemen `<video>` kembali 0 dan
+      indikator kamera browser padam.
+- [ ] Menolak izin kamera menampilkan "Akses kamera ditolak…" dengan tombol **Coba Lagi**
+      yang meminta izin ulang.
+- [ ] Di native (Expo Go), `/live` menampilkan "Filter rambut butuh versi web" tanpa crash.
+- [ ] Strip **Gaya rekomendasi** menampilkan 3 gaya dari rekomendasi, bisa digeser
+      horizontal, dan tidak muncul kalau belum ada rekomendasi.
+- [ ] Mengetuk gaya **tidak** pindah layar: URL tetap `/live`, lalu muncul overlay
+      "Membuat render gaya ini" di area kamera.
+- [ ] Setelah render selesai, overlay menampilkan hasilnya dengan label "Render AI · Gaya N"
+      dan tombol tutup. Tidak ada request kedua saat gaya yang sama diketuk lagi.
+- [ ] Gaya yang sudah dirender ditandai titik hijau di kartu.
+- [ ] Mengetuk gaya lain membuat satu request baru; kembali ke gaya pertama memakai cache.
+- [ ] Mengganti warna rambut menutup overlay dan mengosongkan cache, karena render lama
+      dibuat dengan warna berbeda.
+- [ ] Kalau pollen habis, overlay menampilkan "Saldo pollen Pollinations habis…" dengan
+      tombol **Coba Lagi**, dan layar tetap di `/live`.
+- [ ] Hasil render dari `/live` muncul juga di `/result` tanpa request baru (cache bersama).
 
 **Mode Barber (`/profile` → switch "Mode Barber (Tukang Cukur)")**
 
 - [ ] Switch awalnya mati; menyalakannya memunculkan teks "Mode Barber aktif: layar scan…".
 - [ ] Reload halaman: switch tetap menyala (`localStorage` key `cutvision.barberMode` = `"true"`).
-- [ ] Di `/scan` muncul kartu "Mode Barber aktif — preferensi gaya tidak wajib", judul
-      **Preferensi Gaya** tanpa tanda wajib, hint berbunyi "Opsional di mode barber…".
-- [ ] Analisis dengan **hanya** tipe rambut (preferensi kosong) tetap jalan — tidak muncul
+- [ ] Di `/scan` muncul kartu "Mode Barber aktif. Preferensi opsional, hasil berisi panduan
+      teknis untuk barber.", judul **Preferensi Gaya** tanpa tanda wajib, catatan
+      "Kosongkan kalau pelanggan tidak punya permintaan khusus.".
+- [ ] Analisis dengan **hanya** tipe rambut (preferensi kosong) tetap jalan, tidak muncul
       "Pilih preferensi gaya yang paling kamu suka.".
 - [ ] Di `/result` ada badge **MODE BARBER** dan kartu "Panduan Cukur untuk Barber" ukuran
       besar **di atas** Preview Virtual Try-On, lengkap dengan target potongan, chip bentuk
@@ -164,7 +214,7 @@ Invoke-WebRequest http://localhost:8787/gemini/last -UseBasicParsing | Select-Ob
 
 Harapan:
 
-- `lastBody.hasImage` = `false` — **foto tidak pernah dikirim** ke Gemini.
+- `lastBody.hasImage` = `false`, **foto tidak pernah dikirim** ke Gemini.
 - `lastBody.hasSchema` = `true` dan `responseMimeType` = `application/json`.
 - `lastBody.userPrompt` berisi `bentukWajah`, `rasio`, `keyakinanPengukuran`,
   `alternatifBentuk`, `tipeRambut`, `preferensiGaya`.
@@ -172,12 +222,54 @@ Harapan:
   (bukan `null`, bukan string kosong).
 
 ```powershell
-Invoke-WebRequest http://localhost:8787/fal/last -UseBasicParsing | Select-Object -ExpandProperty Content
+Invoke-WebRequest http://localhost:8787/tryon/last -UseBasicParsing | Select-Object -ExpandProperty Content
 ```
 
-Harapan (hanya kalau `EXPO_PUBLIC_TRYON_MODE=fal`): `submitCount` bertambah tepat 1
-per gaya, `lastInput.hasDataUri` = `true`, `syncMode` = `true`, dan prompt menyebut
-"Replace ONLY the hairstyle" serta "identical face shape".
+Harapan (hanya kalau `EXPO_PUBLIC_TRYON_MODE=mock`; mode `pollinations` tetap butuh
+key, walaupun `EXPO_PUBLIC_POLLINATIONS_BASE_URL` diarahkan ke mock):
+
+- `tryOnCount` bertambah tepat 1 per gaya (pindah tab yang sudah di-cache tidak menambah).
+- `lastInput.imageBytes` > `1000`, bukti data URI foto benar-benar terkirim.
+- `lastInput.size` mengikuti rasio foto, mis. `768x1024` untuk potret.
+- `lastInput.promptPreview` menyebut "Replace ONLY the hairstyle" serta
+  "identical face shape".
+
+**Uji Pollinations asli (butuh key):**
+
+1. Buat key gratis di https://enter.pollinations.ai/keys, isi
+   `EXPO_PUBLIC_POLLINATIONS_API_KEY` di `.env`, lalu restart `npx expo start`.
+2. Pastikan `EXPO_PUBLIC_TRYON_MODE=pollinations` (jangan biarkan auto-detect
+   memilih Gemini karena key Gemini juga terisi).
+3. Analisis satu foto, buka `/result`, lalu tekan **Buat render** pada gaya pertama.
+   Render tidak lagi jalan otomatis supaya pollen tidak habis tanpa diminta.
+4. Yang diharapkan: gambar mengganti rambut tetapi wajah, ekspresi, kulit, pakaian,
+   pose, dan latar tetap sama; framing tidak jadi persegi.
+5. Model default `microsoft/mai-image-2.7-flash` sekitar 4000× lebih murah per unit
+   output daripada `black-forest-labs/flux.1-kontext-pro`. Jangan ganti ke kontext
+   untuk uji rutin: biaya output-nya bisa menghabiskan saldo dalam beberapa render.
+6. Kalau gagal: `401` → pesan "API key Pollinations ditolak…"; `402` → pesan saldo
+   pollen habis + tautan klaim; `429`/`5xx` → pesan server sibuk + **Coba Lagi**.
+7. Cek konsol browser: tidak ada error CORS; kalau ada, testing lanjutkan lewat
+   proxy (`EXPO_PUBLIC_POLLINATIONS_BASE_URL`) atau mock.
+
+**Uji AI Horde (gratis, mengantre):**
+
+1. Pastikan `EXPO_PUBLIC_TRYON_MODE=horde` di `.env`, lalu restart `npx expo start`.
+   Key opsional: `EXPO_PUBLIC_HORDE_API_KEY` dari <https://aihorde.net/register>
+   (akun baru dapat 25 kudos dan antrean lebih cepat). Tanpa key, aplikasi memakai
+   key anonim `0000000000`.
+2. Analisis satu foto, buka `/result`, tekan **Buat render** pada gaya pertama.
+3. Yang diharapkan: label **"Antre #N · 0:42"** muncul di pojok preview, berubah
+   menjadi **"Digambar ulang · 1:05"** saat worker mulai. Antrean anonim bisa
+   10–30 menit; jangan tutup layar.
+4. Setelah selesai: rambut berubah gaya, sedangkan wajah, janggut, pakaian, dan
+   latar **tidak** berubah. Kalau wajah ikut berubah, mask terlalu lebar: turunkan
+   `denoising_strength` (0.85 → 0.7) atau radius pelebaran di
+   `src/services/hairDetection/hair-mask.web.ts`.
+5. Foto dibatasi 576 px sisi terpanjang dan tiap sisi kelipatan 64. Request lebih
+   besar ditolak `403 KudosUpfront`; aplikasi menampilkan pesan untuk mengisi key.
+6. Uji batas: hapus `EXPO_PUBLIC_HORDE_API_KEY` lalu render foto potret besar.
+   Pesan yang muncul harus menyebut key gratis, bukan error mentah.
 
 ---
 
@@ -210,9 +302,9 @@ ke `ok` supaya alur normal jalan lagi.
 | Gemini key ditolak | `.../gemini/set?mode=unauthorized` | "API key Gemini ditolak. Periksa kembali EXPO_PUBLIC_GEMINI_API_KEY…" |
 | Gemini lambat | `.../gemini/set?mode=slow` | Progress tetap berjalan ~4 detik, tidak terlihat macet |
 | Gemini balasan bukan JSON | `.../gemini/set?mode=invalid` | "JSON dari Gemini tidak bisa dibaca. Coba lagi." |
-| Fal error 500 | `.../fal/set?mode=fail` | Overlay "Simulasi belum berhasil" + pesan server Fal + **Coba Lagi** |
-| Fal saldo habis | `.../fal/set?mode=locked` | "Akun Fal.ai tidak bisa dipakai: saldo/kredit habis atau akun terkunci…" |
-| Fal tanpa gambar | `.../fal/set?mode=invalid` | "Fal.ai tidak mengembalikan gambar simulasi. Coba lagi." |
+| Try-on error 500 | `.../tryon/set?mode=fail` | Overlay "Simulasi belum berhasil" + "Server Pollinations sedang bermasalah (500)…" + **Coba Lagi** |
+| Try-on pollen habis | `.../tryon/set?mode=locked` | "Saldo pollen Pollinations habis. Isi ulang atau klaim pollen gratis di enter.pollinations.ai…" |
+| Try-on tanpa gambar | `.../tryon/set?mode=invalid` | "Pollinations tidak mengembalikan gambar simulasi. Coba lagi." |
 
 **Uji pemulihan (retry) Gemini:**
 
@@ -234,7 +326,7 @@ ke `ok` supaya alur normal jalan lagi.
 
 **Uji reset saat render masih berjalan:**
 
-1. `.../fal/set?mode=slow` (atau `EXPO_PUBLIC_TRYON_MODE=fal` + `mode=slow`), buka `/result`.
+1. `.../tryon/set?mode=slow` (dengan `EXPO_PUBLIC_TRYON_MODE=mock`), buka `/result`.
 2. Saat status "Membuat simulasi" masih tampil, tekan **Hapus Foto & Ulangi**.
 3. Harapan: langsung kembali ke `/`, dan setelah 5 detik `submitCount` **tidak**
    bertambah lagi serta tidak ada error baru di console.
@@ -250,13 +342,13 @@ EXPO_PUBLIC_FORCE_FACE_FALLBACK=1
 ```
 
 Harapan: kartu bentuk wajah menampilkan sumber **"Estimasi rasio · fallback"**,
-keyakinan **rendah**, angka rasio **disembunyikan** (diganti `—`), dan catatan bahwa
+keyakinan **rendah**, angka rasio **disembunyikan** (tanpa angka), dan catatan bahwa
 hasil terbaik didapat di versi web. Alur ke `/result` tetap berjalan.
 
 Untuk menguji MediaPipe sungguhan: jalankan versi web di browser desktop dengan
 WebGL aktif (Chrome/Edge/Firefox terbaru). Kartu harus menampilkan
 "Face-landmark · MediaPipe". Kalau model gagal dimuat, aplikasi otomatis jatuh ke
-fallback dan tetap menyelesaikan alur — itu perilaku yang benar, bukan bug.
+fallback dan tetap menyelesaikan alur, itu perilaku yang benar, bukan bug.
 
 ---
 
@@ -275,7 +367,7 @@ Scan QR dengan Expo Go, lalu ulangi checklist bagian 2d. Perbedaan yang wajar:
 
 ```env
 EXPO_PUBLIC_GEMINI_BASE_URL=http://192.168.1.10:8787/v1beta
-EXPO_PUBLIC_FAL_PROXY_URL=http://192.168.1.10:8787/fal-api
+EXPO_PUBLIC_MOCK_TRYON_URL=http://192.168.1.10:8787
 ```
 
 Ganti `192.168.1.10` dengan IP komputer (`ipconfig`). Pastikan Windows Firewall
@@ -290,12 +382,13 @@ mengizinkan port 8787, dan HP berada di jaringan Wi-Fi yang sama.
 | Layar merah `removeChild` / `NotFoundError` | versi lama pemilih galeri web | sudah diperbaiki di `src/lib/photo-picker.web.ts`; pastikan tidak ada `ImagePicker` yang diimpor langsung di `scan.tsx` |
 | `Requiring unknown module "NNN"` / 500 di browser | cache Metro tidak sinkron setelah edit file | `Ctrl+C` lalu `npx expo start --clear` |
 | `API key ... belum diatur` padahal `.env` sudah diisi | `EXPO_PUBLIC_*` dibaca saat bundling | stop `expo start`, jalankan ulang |
-| Mock tidak terpanggil | `EXPO_PUBLIC_GEMINI_BASE_URL`/`FAL_PROXY_URL` salah atau mock mati | cek `http://localhost:8787/health`; restart `npm run mock:ai` |
+| Mock tidak terpanggil | `EXPO_PUBLIC_GEMINI_BASE_URL`/`EXPO_PUBLIC_MOCK_TRYON_URL` salah atau mock mati | cek `http://localhost:8787/health`; restart `npm run mock:ai` |
 | Gemini 404 model | nama model tidak tersedia untuk akun itu | ganti `EXPO_PUBLIC_GEMINI_MODEL`, restart |
 | Gemini 429 pada rekomendasi | kuota harian free tier habis | tunggu, atau ganti model di `EXPO_PUBLIC_GEMINI_MODEL` |
-| 429 pada try-on tapi rekomendasi lancar | model image memang tanpa free tier | aktifkan billing, atau pakai `EXPO_PUBLIC_TRYON_MODE=mock` |
+| 429 pada try-on tapi rekomendasi lancar | kuota/rate limit penyedia render | tunggu, ganti `EXPO_PUBLIC_POLLINATIONS_MODEL`, atau pakai `EXPO_PUBLIC_TRYON_MODE=mock` |
+| `Pollinations belum diatur` | `EXPO_PUBLIC_POLLINATIONS_API_KEY` kosong | isi key dari enter.pollinations.ai, restart Expo |
 | Bentuk wajah selalu "Oval" | foto frontal dengan proporsi netral, atau landmark tertutup rambut/jenggot | coba foto lain; jenggot tebal dan garis rambut turun ikut menggeser titik ukur |
-| CORS di browser | request langsung ke API asli dengan origin tak diizinkan | pakai mock atau proxy backend |
+| CORS di browser | origin lokal ditolak penyedia | pakai `EXPO_PUBLIC_MOCK_TRYON_URL` saat testing, atau proxy backend untuk produksi |
 | Port 8081/8787 sudah dipakai | server lama masih hidup | `Get-NetTCPConnection -LocalPort 8081,8787 -State Listen` lalu hentikan prosesnya |
 
 Setelah selesai menguji dengan mock, kembalikan `.env` ke key asli (atau hapus `.env`)

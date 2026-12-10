@@ -1,14 +1,11 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ChevronDown,
   ChevronUp,
-  Info,
-  RotateCcw,
+  FileText,
   ScanFace,
   Scissors,
-  Sparkles,
   Trash2,
-  Wand2,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -20,24 +17,69 @@ import { PrimaryButton } from '@/components/primary-button';
 import { SectionHeading } from '@/components/section-heading';
 import { TryOnPreview } from '@/components/try-on-preview';
 import { useCutVision } from '@/context/cutvision-context';
-import { getHairTypeLabel, getPreferenceLabel } from '@/data/hairstyles';
+import { getHairColorLabel, getHairColorPromptLabel, getHairTypeLabel } from '@/data/hairstyles';
+import { formatHordeProgress } from '@/lib/horde-progress';
 import { readPhotoAsBase64 } from '@/lib/image';
 import { releasePickedPhotos } from '@/lib/photo-picker';
-import { TryOnError, generateVirtualTryOn, isTryOnMock, pickTryOnAspectRatio } from '@/services/tryOnService';
+import {
+  TryOnError,
+  generateVirtualTryOn,
+  isTryOnHorde,
+  isTryOnMock,
+  pickTryOnAspectRatio,
+  type HordeProgress,
+} from '@/services/tryOnService';
+
+/** `?style=1` dari layar filter dipakai untuk membuka gaya yang dipilih. */
+function parseStyleIndex(value: string | string[] | undefined): number | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (!raw) {
+    return null;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
 
 export default function ResultScreen() {
   const router = useRouter();
-  const { photo, hairType, preference, barberMode, analysis, recommendation, clearSession } =
-    useCutVision();
-  const [selectedIndex, setSelectedIndex] = useState(0);
+  const params = useLocalSearchParams<{ style?: string; at?: string }>();
+  const styleParam = Array.isArray(params.style) ? params.style[0] : params.style;
+  const atParam = Array.isArray(params.at) ? params.at[0] : params.at;
+  const {
+    photo,
+    hairType,
+    hairColor,
+    preference,
+    barberMode,
+    analysis,
+    recommendation,
+    tryOnImages: sharedTryOn,
+    setTryOnImage,
+    clearTryOnImages,
+    clearSession,
+  } = useCutVision();
+  const [selectedIndex, setSelectedIndex] = useState(() => parseStyleIndex(styleParam) ?? 0);
   const [promptOpen, setPromptOpen] = useState(false);
   const [barberSheetOpen, setBarberSheetOpen] = useState(false);
+  // Layar ini bisa sudah terbuka di belakang /live; param `style` memindahkan tab.
+  // Penyesuaian dilakukan saat render (bukan di efek) supaya tidak memicu render berantai.
+  const [styleSyncKey, setStyleSyncKey] = useState<string | null>(null);
+  const currentStyleKey = `${styleParam ?? ''}:${atParam ?? ''}`;
+  if (styleSyncKey !== currentStyleKey) {
+    setStyleSyncKey(currentStyleKey);
+    const next = parseStyleIndex(styleParam);
+    if (next !== null) {
+      setSelectedIndex(next);
+      setPromptOpen(false);
+    }
+  }
 
-  // Cache sesi: index gaya → gambar hasil Fal.ai. Disimpan di state + ref supaya
+  // Cache sesi: index gaya → gambar hasil render. Disimpan di state + ref supaya
   // pindah tab tidak memicu render ulang, dan reset bisa mengosongkannya seketika.
   const [tryOnImages, setTryOnImages] = useState<Record<number, string>>({});
   const [tryOnLoading, setTryOnLoading] = useState<Record<number, boolean>>({});
   const [tryOnErrors, setTryOnErrors] = useState<Record<number, string>>({});
+  const [tryOnProgress, setTryOnProgress] = useState<Record<number, HordeProgress>>({});
 
   const base64CacheRef = useRef<{ uri: string; promise: Promise<string> } | null>(null);
   const tryOnCacheRef = useRef<Record<number, string>>({});
@@ -55,7 +97,7 @@ export default function ResultScreen() {
       if (!style) {
         return;
       }
-      if (!force && tryOnCacheRef.current[index]) {
+      if (!force && (tryOnCacheRef.current[index] || sharedTryOn[index])) {
         return;
       }
       if (tryOnInFlightRef.current.has(index)) {
@@ -68,6 +110,14 @@ export default function ResultScreen() {
       tryOnInFlightRef.current.add(index);
       abortControllersRef.current.set(index, controller);
       setTryOnLoading((current) => ({ ...current, [index]: true }));
+      setTryOnProgress((current) => {
+        if (!(index in current)) {
+          return current;
+        }
+        const next = { ...current };
+        delete next[index];
+        return next;
+      });
       setTryOnErrors((current) => {
         if (!(index in current)) {
           return current;
@@ -90,6 +140,11 @@ export default function ResultScreen() {
         const image = await generateVirtualTryOn(base64, style.namaGaya, style.promptVisual, {
           signal: controller.signal,
           aspectRatio: pickTryOnAspectRatio(photo.width, photo.height),
+          hairColor: hairColor ? getHairColorPromptLabel(hairColor) : null,
+          onProgress: (progress) =>
+            setTryOnProgress((current) =>
+              token === sessionTokenRef.current ? { ...current, [index]: progress } : current,
+            ),
         });
 
         if (token !== sessionTokenRef.current) {
@@ -97,6 +152,7 @@ export default function ResultScreen() {
         }
 
         tryOnCacheRef.current[index] = image;
+        setTryOnImage(index, image);
         setTryOnImages((current) => ({ ...current, [index]: image }));
       } catch (error) {
         if (token !== sessionTokenRef.current) {
@@ -121,22 +177,46 @@ export default function ResultScreen() {
             delete next[index];
             return next;
           });
+          setTryOnProgress((current) => {
+            if (!(index in current)) {
+              return current;
+            }
+            const next = { ...current };
+            delete next[index];
+            return next;
+          });
         }
       }
     },
-    [photo, recommendation],
+    [photo, recommendation, hairColor, sharedTryOn, setTryOnImage],
   );
 
-  // Gaya pertama langsung dirender saat layar dibuka; tab lain menyusul saat dipilih.
+  // Warna rambut mengubah hasil render, jadi simulasi lama tidak boleh tetap
+  // tampil seolah dibuat dengan warna tersebut. Cache dikosongkan lebih dulu,
+  // lalu efek di bawah meminta ulang gaya yang sedang aktif.
+  const lastColorRef = useRef(hairColor);
+
   useEffect(() => {
-    if (!photo || !recommendation) {
+    if (lastColorRef.current === hairColor) {
       return;
     }
-    if (selectedIndex >= recommendation.rekomendasi.length) {
-      return;
-    }
-    void requestTryOn(selectedIndex);
-  }, [photo, recommendation, selectedIndex, requestTryOn]);
+    lastColorRef.current = hairColor;
+
+    sessionTokenRef.current += 1;
+    abortControllersRef.current.forEach((controller) => controller.abort());
+    abortControllersRef.current.clear();
+    tryOnInFlightRef.current.clear();
+    tryOnCacheRef.current = {};
+    clearTryOnImages();
+
+    setTryOnImages({});
+    setTryOnErrors({});
+    setTryOnLoading({});
+    setTryOnProgress({});
+  }, [hairColor, clearTryOnImages]);
+
+  // Simulasi dibuat hanya saat pengguna menekan tombol render. Membuka layar
+  // ini tidak boleh memotong saldo render tanpa persetujuan.
 
   // Batalkan request yang masih jalan kalau pengguna meninggalkan layar.
   useEffect(
@@ -172,13 +252,13 @@ export default function ResultScreen() {
   const hairLabel = getHairTypeLabel(hairType);
   const faceShape = analysis?.faceShape || recommendation.bentukWajah || 'Oval';
   const tryOnIsMock = isTryOnMock();
+  const tryOnIsHorde = isTryOnHorde();
   const sourceLabel =
     analysis?.source === 'mediapipe'
       ? 'Diukur dari 478 landmark MediaPipe'
       : 'Estimasi rasio perangkat (fallback)';
-  const ratioLabel = analysis?.source === 'mediapipe' ? null : 'Angka rasio tidak ditampilkan pada mode estimasi.';
+  const ratioLabel = analysis?.source === 'mediapipe' ? null : 'Rasio tidak dihitung tanpa landmark.';
   const ratios = analysis?.source === 'mediapipe' ? analysis.measurements.ratios : null;
-  const preferenceLabel = preference ? getPreferenceLabel(preference) : 'Netral (diserahkan ke barber)';
 
   const handleReset = () => {
     // Hentikan render yang masih jalan, lalu hapus foto asli dan seluruh cache
@@ -189,9 +269,11 @@ export default function ResultScreen() {
     tryOnInFlightRef.current.clear();
     tryOnCacheRef.current = {};
     base64CacheRef.current = null;
+    clearTryOnImages();
     setTryOnImages({});
     setTryOnErrors({});
     setTryOnLoading({});
+    setTryOnProgress({});
     // Di web, foto galeri berupa object URL; lepaskan blob-nya supaya memori browser
     // benar-benar bersih setelah sesi dihapus.
     releasePickedPhotos();
@@ -210,46 +292,33 @@ export default function ResultScreen() {
             <View className="flex-row items-center justify-between pt-2">
               <Wordmark size="sm" />
               {barberMode ? (
-                <View className="flex-row items-center gap-1.5 rounded-full border border-gold bg-gold px-3 py-1.5">
+                <View className="flex-row items-center gap-1.5 rounded-md bg-gold px-2 py-1">
                   <Scissors size={11} color="#0B0D13" />
-                  <Text className="text-[10px] font-extrabold tracking-wide text-ink">
-                    MODE BARBER
-                  </Text>
+                  <Text className="text-[10px] font-bold text-ink">Mode barber</Text>
                 </View>
-              ) : (
-                <View className="rounded-full border border-gold-line bg-gold-soft px-3 py-1.5">
-                  <Text className="text-[10px] font-semibold tracking-wide text-gold">
-                    HASIL ANALISIS
-                  </Text>
-                </View>
-              )}
+              ) : null}
             </View>
 
             <View className="mt-5 items-center">
-              <View className="flex-row items-center gap-2 rounded-full border border-gold-line bg-gold-soft px-4 py-2">
-                <ScanFace size={14} color="#F59E0B" />
-                <Text className="text-[11.5px] font-semibold text-gold">
-                  Bentuk Wajah: {faceShape} • Rambut: {hairLabel}
-                </Text>
-              </View>
-              <Text className="mt-4 text-center text-[24px] font-extrabold leading-8 text-white">
+              <Text className="text-[12px] font-medium text-gold">
+                Bentuk wajah {faceShape} · Rambut {hairLabel}
+              </Text>
+              <Text className="mt-3 text-center text-[24px] font-bold leading-8 text-white">
                 Ini yang paling pas{'\n'}buat kamu
               </Text>
-              <Text className="mt-2 max-w-[300px] text-center text-[12.5px] leading-5 text-white/45">
-                {barberMode
-                  ? `${styles.length} opsi dari Gemini, disiapkan untuk dikonsultasikan di kursi cukur.`
-                  : `${styles.length} opsi dari Gemini, disesuaikan dengan bentuk wajah, tekstur rambut asli, dan preferensimu.`}
+              <Text className="mt-2 max-w-[300px] text-center text-[12.5px] leading-5 text-white/60">
+                {styles.length} opsi untuk wajah dan rambutmu.
               </Text>
-              <View className="mt-3 flex-row items-center gap-1.5 rounded-full bg-white/[0.04] px-3 py-1">
+              <View className="mt-3 flex-row items-center gap-1.5">
                 <View
                   className={`h-1.5 w-1.5 rounded-full ${
                     analysis?.source === 'mediapipe' ? 'bg-emerald-400' : 'bg-white/35'
                   }`}
                 />
-                <Text className="text-[10px] text-white/40">{sourceLabel}</Text>
+                <Text className="text-[10.5px] text-white/55">{sourceLabel}</Text>
               </View>
               {ratioLabel ? (
-                <Text className="mt-2 text-[10px] text-white/30">{ratioLabel}</Text>
+                <Text className="mt-1.5 text-[10.5px] text-white/50">{ratioLabel}</Text>
               ) : null}
             </View>
 
@@ -269,11 +338,13 @@ export default function ResultScreen() {
 
             <View className="mt-6">
               <SectionHeading
-                title="Preview Virtual Try-On"
+                title="Simulasi"
                 hint={
                   tryOnIsMock
-                    ? 'Mode contoh: gambar di bawah hanya ilustrasi, bukan hasil render fotomu. Aktifkan mode AI untuk melihat simulasi sebenarnya.'
-                    : 'Render AI dari fotomu. Hanya rambut yang berubah; wajah, ekspresi, dan latar tetap sama.'
+                    ? 'Mode contoh: gambar ilustrasi, bukan hasil fotomu.'
+                    : tryOnIsHorde
+                      ? 'Gratis lewat GPU relawan. Render hanya saat kamu minta, antre bisa beberapa menit.'
+                      : 'Tekan render untuk melihat gaya ini di fotomu. Tiap render memakai pollen.'
                 }
               />
               <View className="mt-3">
@@ -281,19 +352,36 @@ export default function ResultScreen() {
                   photoUri={photo.uri}
                   variantIndex={activeIndex}
                   styleName={selected.namaGaya}
-                  resultUri={tryOnImages[activeIndex] ?? null}
+                  resultUri={tryOnImages[activeIndex] ?? sharedTryOn[activeIndex] ?? null}
                   isGenerating={Boolean(tryOnLoading[activeIndex])}
                   isMock={tryOnIsMock}
+                  isHorde={tryOnIsHorde}
+                  progressText={formatHordeProgress(tryOnProgress[activeIndex] ?? null)}
                   errorMessage={tryOnErrors[activeIndex] ?? null}
+                  onGenerate={() => {
+                    void requestTryOn(activeIndex);
+                  }}
                   onRetry={() => {
                     void requestTryOn(activeIndex, true);
                   }}
                 />
               </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push('/live')}
+                className="mt-3 min-h-[48px] flex-row items-center justify-center gap-2 rounded-xl border border-ink-border bg-ink-card active:bg-ink-soft">
+                <ScanFace size={16} color="#F59E0B" />
+                <Text className="text-[12px] font-bold text-gold">Coba filter rambut</Text>
+              </Pressable>
+              {hairColor ? (
+                <Text className="mt-2 text-center text-[10.5px] leading-4 text-white/55">
+                  Warna: {getHairColorLabel(hairColor)}. Ubah di filter rambut.
+                </Text>
+              ) : null}
             </View>
 
             <View className="mt-6">
-              <SectionHeading title="Pilih Gaya" hint="Ketuk kartu untuk melihat panduan tiap gaya." />
+              <SectionHeading title="Pilih gaya" />
               <View className="mt-3 flex-row gap-2">
                 {styles.map((style, index) => {
                   const isSelected = index === activeIndex;
@@ -307,12 +395,12 @@ export default function ResultScreen() {
                         setSelectedIndex(index);
                         setPromptOpen(false);
                       }}
-                      className={`flex-1 rounded-2xl border px-2.5 py-3 ${
+                      className={`flex-1 rounded-xl border px-2.5 py-3 ${
                         isSelected ? 'border-gold bg-gold' : 'border-ink-border bg-ink-card'
                       }`}>
                       <Text
-                        className={`text-[9px] font-extrabold uppercase tracking-widest ${
-                          isSelected ? 'text-ink/55' : 'text-gold'
+                        className={`text-[9.5px] font-semibold ${
+                          isSelected ? 'text-ink/60' : 'text-white/50'
                         }`}>
                         Gaya {index + 1}
                       </Text>
@@ -329,64 +417,37 @@ export default function ResultScreen() {
               </View>
             </View>
 
-            <View className="mt-5 rounded-3xl border border-ink-border bg-ink-card p-5">
-              <View className="flex-row items-center gap-2">
-                <Sparkles size={15} color="#F59E0B" />
-                <Text className="text-[13.5px] font-bold text-white">Kenapa Cocok Untukmu</Text>
-              </View>
-              <Text className="mt-3 text-[12.5px] leading-6 text-white/70">
+            <View className="mt-5 rounded-2xl border border-ink-border bg-ink-card p-4">
+              <Text className="text-[13.5px] font-bold text-white">Kenapa cocok</Text>
+              <Text className="mt-2 text-[12.5px] leading-6 text-white/75">
                 {selected.alasanCocok}
               </Text>
-
-              <View className="mt-4 rounded-2xl border border-white/5 bg-white/[0.03] p-3.5">
-                <View className="flex-row items-center gap-1.5">
-                  <Info size={11} color="#F59E0B" />
-                  <Text className="text-[10px] font-bold uppercase tracking-widest text-gold">
-                    Catatan tekstur rambut
-                  </Text>
-                </View>
-                <Text className="mt-1.5 text-[12px] leading-5 text-white/60">
-                  {barberMode
-                    ? `Rekomendasi ini memakai rambut ${hairLabel.toLowerCase()} dan preferensi ${preferenceLabel.toLowerCase()}. Kalau pelanggan minta arah lain, bicarakan dengan barber sebelum mulai.`
-                    : `Rekomendasi ini sudah mempertimbangkan rambut ${hairLabel.toLowerCase()} kamu. Kalau hasil di barber melenceng dari tekstur asli, tunjukkan bagian panduan teknis di bawah.`}
-                </Text>
-              </View>
             </View>
 
             {!barberMode ? (
-              <>
-                <View className="mt-4">
-                  <BarberBriefCard
-                    styleName={selected.namaGaya}
-                    faceShape={faceShape}
-                    hairTypeLabel={hairLabel}
-                    guide={selected.panduanBarber}
-                  />
-                </View>
-
-                <View className="mt-3 flex-row items-start gap-2 px-1">
-                  <RotateCcw size={12} color="#6F6F6F" />
-                  <Text className="flex-1 text-[10.5px] leading-4 text-white/35">
-                    Tetap tunjukkan referensi fotonya, ya. Hasil tiap barber bisa sedikit berbeda
-                    tergantung alat dan teknik.
-                  </Text>
-                </View>
-              </>
+              <View className="mt-4">
+                <BarberBriefCard
+                  styleName={selected.namaGaya}
+                  faceShape={faceShape}
+                  hairTypeLabel={hairLabel}
+                  guide={selected.panduanBarber}
+                />
+              </View>
             ) : null}
 
-            <View className="mt-4 rounded-3xl border border-ink-border bg-ink-card">
+            <View className="mt-4 rounded-2xl border border-ink-border bg-ink-card">
               <Pressable
                 accessibilityRole="button"
                 accessibilityState={{ expanded: promptOpen }}
                 onPress={() => setPromptOpen((open) => !open)}
                 className="flex-row items-center gap-3 p-4">
-                <View className="h-9 w-9 items-center justify-center rounded-xl bg-gold-soft">
-                  <Wand2 size={16} color="#F59E0B" />
+                <View className="h-9 w-9 items-center justify-center rounded-lg bg-gold-soft">
+                  <FileText size={16} color="#F59E0B" />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-[12.5px] font-bold text-white">Prompt Visual (English)</Text>
-                  <Text className="mt-0.5 text-[10px] leading-4 text-white/40">
-                    Dipakai untuk simulasi AI di atas, bisa juga kamu salin ke generator lain.
+                  <Text className="text-[12.5px] font-semibold text-white">Prompt simulasi</Text>
+                  <Text className="mt-0.5 text-[10.5px] leading-4 text-white/55">
+                    Teks yang dipakai untuk render.
                   </Text>
                 </View>
                 {promptOpen ? (
@@ -398,8 +459,8 @@ export default function ResultScreen() {
 
               {promptOpen ? (
                 <View className="px-4 pb-4">
-                  <View className="rounded-2xl border border-white/5 bg-black/30 p-3.5">
-                    <Text className="text-[11px] leading-5 text-white/60">
+                  <View className="rounded-xl border border-ink-border bg-ink-soft p-3.5">
+                    <Text selectable className="text-[11px] leading-5 text-white/70">
                       {selected.promptVisual}
                     </Text>
                   </View>
@@ -410,16 +471,14 @@ export default function ResultScreen() {
             <View className="mt-6">
               <PrimaryButton
                 variant="danger"
-                label="Hapus Foto & Ulangi"
+                label="Hapus foto & ulangi"
                 icon={<Trash2 size={16} color="#E5484D" />}
                 onPress={handleReset}
-                caption="Foto asli dan semua simulasi AI langsung dihapus dari memori aplikasi."
               />
             </View>
 
-            <Text className="mt-4 text-center text-[10px] leading-4 text-white/25">
-              Rekomendasi ini bersifat saran, bukan diagnosis. Hasil akhir tetap tergantung
-              preferensi dan penilaian barber.
+            <Text className="mt-4 text-center text-[10.5px] leading-4 text-white/50">
+              Saran, bukan diagnosis. Hasil akhir di tangan barber.
             </Text>
           </View>
         </ScrollView>

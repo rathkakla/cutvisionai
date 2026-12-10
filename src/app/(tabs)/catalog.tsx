@@ -1,10 +1,8 @@
 import { useRouter } from 'expo-router';
-import { Camera, Check, Filter, Scissors, Sparkles } from 'lucide-react-native';
+import { Camera, Scissors } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-import { ScreenHeader } from '@/components/screen-header';
 
 const CATEGORIES = ['Semua', 'Fade & Taper', 'Crop & Short', 'Medium & Layer', 'Buzz & Neat'];
 
@@ -14,9 +12,8 @@ const CATALOG_ITEMS = [
     name: 'Low Taper Fade',
     category: 'Fade & Taper',
     faces: ['Oval', 'Kotak', 'Bulat'],
-    guard: 'Guard #1 – #2',
-    hairTexture: 'Lurus, Ikal, Gelombang',
-    desc: 'Fade halus di bagian bawah jambang dan leher, mempertahankan ketebalan sisi tengah.',
+    guard: 'Guard #1 - #2',
+    desc: 'Fade halus di jambang dan leher.',
   },
   {
     id: '2',
@@ -24,44 +21,39 @@ const CATALOG_ITEMS = [
     category: 'Crop & Short',
     faces: ['Kotak', 'Oval'],
     guard: 'Guard #1.5',
-    hairTexture: 'Lurus, Kaku/Jigrak',
-    desc: 'Poni depan rata atau bertekstur micro fringe dengan sisi samping high skin fade.',
+    desc: 'Poni bertekstur dengan sisi skin fade.',
   },
   {
     id: '3',
     name: 'Two-Block Undercut',
     category: 'Medium & Layer',
     faces: ['Lonjong', 'Diamond', 'Oval'],
-    guard: 'Guard #3 – #4',
-    hairTexture: 'Lurus, Mengembang',
-    desc: 'Bagian bawah dicukur pendek, bagian atas dibiarkan panjang jatuh berlayer natural.',
+    guard: 'Guard #3 - #4',
+    desc: 'Sisi dicukur, bagian atas jatuh berlayer.',
   },
   {
     id: '4',
     name: 'Mid Drop Fade Pompadour',
     category: 'Fade & Taper',
     faces: ['Bulat', 'Kotak'],
-    guard: 'Guard #0.5 – #2',
-    hairTexture: 'Lurus, Ikal Halus',
-    desc: 'Garis fade melengkung di belakang telinga, memberi dimensi ekstra pada volume atas.',
+    guard: 'Guard #0.5 - #2',
+    desc: 'Fade melengkung dengan volume di atas.',
   },
   {
     id: '5',
-    name: 'Military Buzz Cut (Induction)',
+    name: 'Military Buzz Cut',
     category: 'Buzz & Neat',
     faces: ['Oval', 'Kotak'],
-    guard: 'Guard #2 (6mm)',
-    hairTexture: 'Semua Tekstur',
-    desc: 'Potongan seragam di seluruh kepala dengan garis hairline rapi tajam (*line-up*).',
+    guard: 'Guard #2 (6 mm)',
+    desc: 'Seragam pendek dengan garis hairline rapi.',
   },
   {
     id: '6',
     name: 'Modern Mullet Fade',
     category: 'Medium & Layer',
     faces: ['Oval', 'Diamond', 'Hati'],
-    guard: 'Guard #2 Taper',
-    hairTexture: 'Ikal, Mengembang, Kribo',
-    desc: 'Samping dicukur taper bersih, bagian belakang dibiarkan menjuntai bertekstur modern.',
+    guard: 'Guard #2 taper',
+    desc: 'Taper bersih, bagian belakang menjuntai.',
   },
 ];
 
@@ -77,14 +69,11 @@ export default function CatalogScreen() {
   return (
     <View className="flex-1 bg-ink">
       <SafeAreaView edges={['top']} className="flex-1">
-        <View className="border-b border-ink-border px-5 py-3">
-          <Text className="text-xl font-extrabold text-white">Katalog Gaya Rambut</Text>
-          <Text className="text-xs text-white/50 mt-0.5">
-            25+ inspirasi potongan pria terstandarisasi untuk barber
-          </Text>
+        <View className="flex-row items-baseline justify-between border-b border-ink-border px-5 py-3">
+          <Text className="text-xl font-bold text-white">Katalog</Text>
+          <Text className="text-[11px] text-white/55">{CATALOG_ITEMS.length} potongan</Text>
         </View>
 
-        {/* Category Pills */}
         <View className="py-3">
           <ScrollView horizontal showsHorizontalScrollIndicator={false} className="px-5">
             <View className="flex-row gap-2">
@@ -93,12 +82,14 @@ export default function CatalogScreen() {
                 return (
                   <Pressable
                     key={cat}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
                     onPress={() => setActiveCategory(cat)}
-                    className={`rounded-full border px-3.5 py-1.5 ${
+                    className={`rounded-lg border px-3 py-1.5 ${
                       isSelected ? 'border-gold bg-gold' : 'border-ink-border bg-ink-card'
                     }`}>
                     <Text
-                      className={`text-xs font-bold ${
+                      className={`text-[12px] font-semibold ${
                         isSelected ? 'text-[#0B0D13]' : 'text-white/70'
                       }`}>
                       {cat}
@@ -114,53 +105,52 @@ export default function CatalogScreen() {
           className="flex-1 px-5"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 30 }}>
-          <View className="gap-3">
-            {filteredItems.map((item) => (
-              <View
-                key={item.id}
-                className="rounded-2xl border border-ink-border bg-ink-card p-4">
-                <View className="flex-row items-start justify-between">
-                  <View className="flex-1">
-                    <Text className="text-base font-bold text-white">{item.name}</Text>
-                    <Text className="text-[11px] text-gold font-semibold mt-0.5">
-                      {item.category}
+          {filteredItems.length === 0 ? (
+            <Text className="mt-6 text-center text-[12.5px] text-white/55">
+              Belum ada potongan di kategori ini.
+            </Text>
+          ) : (
+            <View>
+              {filteredItems.map((item) => (
+                <View key={item.id} className="border-b border-ink-border pb-4 pt-1">
+                  <View className="flex-row items-start justify-between gap-3">
+                    <Text className="flex-1 text-[15px] font-semibold text-white">
+                      {item.name}
                     </Text>
-                  </View>
-                  <View className="rounded-lg bg-ink-soft px-2 py-1 flex-row items-center gap-1 border border-ink-border">
-                    <Scissors size={11} color="#F59E0B" />
-                    <Text className="text-[10px] font-bold text-gold">{item.guard}</Text>
-                  </View>
-                </View>
-
-                <Text className="text-xs text-white/55 mt-2 leading-4">{item.desc}</Text>
-
-                <View className="mt-3 flex-row flex-wrap items-center gap-1.5 border-t border-ink-border/80 pt-2.5">
-                  <Text className="text-[10.5px] font-medium text-white/40">Cocok wajah:</Text>
-                  {item.faces.map((f) => (
-                    <View key={f} className="rounded-md bg-white/5 px-2 py-0.5">
-                      <Text className="text-[10px] text-white/75">{f}</Text>
+                    <View className="flex-row items-center gap-1 rounded-md bg-ink-soft px-2 py-1">
+                      <Scissors size={10} color="#F59E0B" />
+                      <Text className="text-[10.5px] font-semibold text-gold">{item.guard}</Text>
                     </View>
-                  ))}
-                </View>
-              </View>
-            ))}
+                  </View>
 
-            {/* CTA to scan face */}
-            <View className="mt-2 rounded-2xl border border-gold/30 bg-gold-soft p-4 items-center text-center">
-              <Sparkles size={20} color="#F59E0B" />
-              <Text className="text-sm font-bold text-white mt-1 text-center">
-                Bingung yang mana paling cocok?
-              </Text>
-              <Text className="text-xs text-white/60 text-center mt-1">
-                Biarkan AI menganalisis geometri wajahmu dan memberikan rekomendasi otomatis.
-              </Text>
-              <Pressable
-                onPress={() => router.push('/scan')}
-                className="mt-3 rounded-xl bg-gold px-4 py-2.5 flex-row items-center gap-1.5">
-                <Camera size={14} color="#0B0D13" />
-                <Text className="text-xs font-bold text-[#0B0D13]">Scan Wajah Sekarang</Text>
-              </Pressable>
+                  <Text className="mt-1 text-[12.5px] leading-5 text-white/60">{item.desc}</Text>
+
+                  <View className="mt-2 flex-row flex-wrap items-center gap-1.5">
+                    {item.faces.map((face) => (
+                      <View key={face} className="rounded bg-white/[0.06] px-1.5 py-0.5">
+                        <Text className="text-[10.5px] text-white/70">{face}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              ))}
             </View>
+          )}
+
+          <View className="mt-5 rounded-xl border border-ink-border bg-ink-card p-4">
+            <Text className="text-[13px] font-semibold text-white">
+              Belum yakin pilih yang mana?
+            </Text>
+            <Text className="mt-1 text-[12px] leading-5 text-white/60">
+              Scan wajah untuk rekomendasi otomatis.
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/scan')}
+              className="mt-3 flex-row items-center justify-center gap-1.5 self-start rounded-lg bg-gold px-3.5 py-2.5 active:opacity-90">
+              <Camera size={14} color="#0B0D13" />
+              <Text className="text-[12px] font-bold text-[#0B0D13]">Scan wajah</Text>
+            </Pressable>
           </View>
         </ScrollView>
       </SafeAreaView>

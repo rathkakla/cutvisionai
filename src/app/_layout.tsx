@@ -45,6 +45,7 @@ export default function RootLayout() {
             <Stack.Screen name="scan" />
             <Stack.Screen name="analyzing" />
             <Stack.Screen name="result" />
+            <Stack.Screen name="live" />
           </Stack>
         </ThemeProvider>
       </CutVisionProvider>

@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 /**
- * Mock server untuk menguji CutVision AI tanpa memakai kuota DeepSeek/Fal.ai.
+ * Mock server untuk menguji CutVision AI tanpa memakai kuota Gemini/Pollinations.
  *
  * Menyediakan dua API:
- *   POST /chat/completions   → tiruan DeepSeek Chat Completions
- *   ANY  /fal-api            → tiruan antrean Fal.ai (lewat EXPO_PUBLIC_FAL_PROXY_URL)
+ *   POST /chat/completions     → tiruan DeepSeek Chat Completions
+ *   POST /v1/images/edits      → tiruan Pollinations image edit (mode `mock`)
  *
  * Endpoint kontrol (buka di browser atau curl):
  *   GET /health              → status & jumlah request
  *   GET /set?mode=ok|fail|slow|invalid   → atur mode DeepSeek
- *   GET /fal/set?mode=ok|fail|slow|invalid → atur mode Fal
+ *   GET /tryon/set?mode=ok|fail|slow|invalid|locked → atur mode try-on
  *   GET /last                → payload DeepSeek terakhir (ringkas)
- *   GET /fal/last            → payload Fal terakhir (ringkas)
+ *   GET /tryon/last          → payload try-on terakhir (ringkas)
  *
  * Jalankan: `npm run mock:ai` (default port 8787, ubah dengan env PORT).
  */
@@ -20,7 +20,6 @@ const http = require('http');
 const zlib = require('zlib');
 
 const PORT = Number(process.env.PORT || 8787);
-const FAL_PROXY_PATH = (process.env.FAL_PROXY_PATH || '/fal-api').replace(/\/+$/, '');
 const IMAGE_WIDTH = 480;
 const IMAGE_HEIGHT = 600;
 
@@ -63,11 +62,9 @@ const state = {
   geminiMode: 'ok',
   geminiCount: 0,
   lastGemini: null,
-  falMode: 'ok',
-  falSubmitCount: 0,
-  falStatusCount: 0,
-  falRequestCount: 0,
-  lastFal: null,
+  tryOnMode: 'ok',
+  tryOnCount: 0,
+  lastTryOn: null,
 };
 
 /* ---------------------------------- PNG ---------------------------------- */
@@ -200,25 +197,6 @@ function summarizeDeepSeek(body) {
   }
 }
 
-function summarizeFal(body) {
-  try {
-    const parsed = JSON.parse(body);
-    const image = typeof parsed.image_url === 'string' ? parsed.image_url : '';
-    return {
-      promptPreview: String(parsed.prompt ?? '').slice(0, 180),
-      promptLength: String(parsed.prompt ?? '').length,
-      aspectRatio: parsed.aspect_ratio,
-      syncMode: parsed.sync_mode,
-      outputFormat: parsed.output_format,
-      numImages: parsed.num_images,
-      hasDataUri: image.startsWith('data:image/'),
-      imageBytes: image.length,
-    };
-  } catch {
-    return { parseError: true, raw: body.slice(0, 200) };
-  }
-}
-
 /* -------------------------------- DeepSeek ------------------------------- */
 
 async function handleDeepSeek(req, res) {
@@ -287,83 +265,52 @@ async function handleDeepSeek(req, res) {
   });
 }
 
-/* ---------------------------------- Fal ---------------------------------- */
+/* ------------------------ Try-on tiruan (Pollinations) -------------------- */
 
-async function handleFal(req, res) {
-  const raw = req.method === 'POST' ? await readBody(req) : '';
-  const target = String(req.headers['x-fal-target-url'] || '');
-  const targetUrl = target ? new URL(target) : null;
-  const targetPath = targetUrl?.pathname ?? '';
+function summarizeTryOn(body) {
+  try {
+    const parsed = JSON.parse(body);
+    return {
+      model: parsed.model ?? null,
+      size: parsed.size ?? null,
+      promptPreview: String(parsed.prompt ?? '').slice(0, 160),
+      imageBytes: typeof parsed.image === 'string' ? parsed.image.length : 0,
+    };
+  } catch {
+    return { parseError: true };
+  }
+}
 
-  // Submit: POST .../fal-ai/flux-pro/kontext
-  if (req.method === 'POST') {
-    state.falSubmitCount += 1;
-    state.lastFal = summarizeFal(raw);
+async function handleMockTryOn(req, res) {
+  const raw = await readBody(req);
+  state.tryOnCount += 1;
+  state.lastTryOn = summarizeTryOn(raw);
 
-    if (state.falMode === 'fail') {
-      json(res, 500, { detail: 'mock Fal 500: model gagal dijalankan' });
-      return;
-    }
-
-    // Meniru Fal asli saat saldo habis: 403 + detail "User is locked".
-    if (state.falMode === 'locked') {
-      json(res, 403, {
-        detail: 'User is locked. Reason: Exhausted balance. Top up your balance at fal.ai/dashboard/billing.',
-      });
-      return;
-    }
-
-    state.falRequestCount += 1;
-    state.falStatusCount = 0;
-
-    json(res, 200, {
-      request_id: `mock-${state.falRequestCount}`,
-      status: 'IN_QUEUE',
-      response_url: `${target}`,
-      status_url: `${target}/requests/mock-${state.falRequestCount}/status`,
-    });
+  if (state.tryOnMode === 'fail') {
+    json(res, 500, { error: { message: 'mock: model gagal dijalankan' } });
     return;
   }
 
-  // Status: GET .../requests/:id/status
-  if (targetPath.endsWith('/status')) {
-    state.falStatusCount += 1;
-    const stillRunning = state.falMode === 'slow' && state.falStatusCount <= 2;
-
-    json(res, 200, {
-      status: stillRunning ? 'IN_PROGRESS' : 'COMPLETED',
-      request_id: `mock-${state.falRequestCount}`,
-    });
+  if (state.tryOnMode === 'locked') {
+    json(res, 402, { error: { message: 'mock: pollen habis' } });
     return;
   }
 
-  // Result: GET .../requests/:id
-  if (/\/requests\/[^/]+$/.test(targetPath)) {
-    if (state.falMode === 'invalid') {
-      json(res, 200, { images: [], prompt: '', seed: 0, has_nsfw_concepts: [] });
-      return;
-    }
+  if (state.tryOnMode === 'slow') {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
 
-    const image = MOCK_IMAGES[(state.falRequestCount - 1) % MOCK_IMAGES.length];
-
-    json(res, 200, {
-      images: [
-        {
-          url: `data:image/png;base64,${image.toString('base64')}`,
-          width: IMAGE_WIDTH,
-          height: IMAGE_HEIGHT,
-          content_type: 'image/png',
-        },
-      ],
-      prompt: state.lastFal?.promptPreview ?? '',
-      seed: 42,
-      has_nsfw_concepts: [false],
-      timings: null,
-    });
+  if (state.tryOnMode === 'invalid') {
+    json(res, 200, { created: Math.floor(Date.now() / 1000), data: [] });
     return;
   }
 
-  json(res, 404, { detail: `Mock tidak mengenali request ${req.method} ${targetPath}` });
+  const image = MOCK_IMAGES[(state.tryOnCount - 1) % MOCK_IMAGES.length];
+
+  json(res, 200, {
+    created: Math.floor(Date.now() / 1000),
+    data: [{ b64_json: image.toString('base64'), media_type: 'image/png' }],
+  });
 }
 
 /* --------------------------------- Gemini -------------------------------- */
@@ -491,9 +438,8 @@ const server = http.createServer(async (req, res) => {
       deepseekCount: state.deepseekCount,
       geminiMode: state.geminiMode,
       geminiCount: state.geminiCount,
-      falMode: state.falMode,
-      falSubmitCount: state.falSubmitCount,
-      falProxyPath: FAL_PROXY_PATH,
+      tryOnMode: state.tryOnMode,
+      tryOnCount: state.tryOnCount,
     });
     return;
   }
@@ -505,11 +451,10 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (req.method === 'GET' && url.pathname === '/fal/set') {
+  if (req.method === 'GET' && url.pathname === '/tryon/set') {
     const mode = url.searchParams.get('mode') || 'ok';
-    state.falMode = MODES.has(mode) ? mode : 'ok';
-    state.falStatusCount = 0;
-    json(res, 200, { mode: state.falMode });
+    state.tryOnMode = MODES.has(mode) ? mode : 'ok';
+    json(res, 200, { mode: state.tryOnMode });
     return;
   }
 
@@ -545,17 +490,17 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (req.method === 'GET' && url.pathname === '/fal/last') {
+  if (req.method === 'GET' && url.pathname === '/tryon/last') {
     json(res, 200, {
-      mode: state.falMode,
-      submitCount: state.falSubmitCount,
-      lastInput: state.lastFal,
+      mode: state.tryOnMode,
+      tryOnCount: state.tryOnCount,
+      lastInput: state.lastTryOn,
     });
     return;
   }
 
-  if (url.pathname === `${FAL_PROXY_PATH}` || url.pathname.startsWith(`${FAL_PROXY_PATH}/`)) {
-    await handleFal(req, res);
+  if (req.method === 'POST' && url.pathname === '/v1/images/edits') {
+    await handleMockTryOn(req, res);
     return;
   }
 
@@ -570,6 +515,6 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   console.log(`Mock AI siap di http://localhost:${PORT}`);
   console.log(`  DeepSeek : http://localhost:${PORT}/chat/completions`);
-  console.log(`  Fal proxy: http://localhost:${PORT}${FAL_PROXY_PATH}`);
+  console.log(`  Try-on   : http://localhost:${PORT}/v1/images/edits`);
   console.log(`  Kesehatan: http://localhost:${PORT}/health`);
 });

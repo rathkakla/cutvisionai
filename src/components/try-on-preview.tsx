@@ -18,13 +18,19 @@ interface TryOnPreviewProps {
   isGenerating?: boolean;
   /** Mode mock mengembalikan gambar contoh, jadi harus diberi label jujur. */
   isMock?: boolean;
+  /** Mode gratis lewat GPU relawan: antrean bisa lama, jadi statusnya ditampilkan. */
+  isHorde?: boolean;
+  /** Status antrean dari AI Horde, mis. "Antre #612 · 0:42". */
+  progressText?: string | null;
   errorMessage?: string | null;
   onRetry?: () => void;
+  /** Dipanggil saat pengguna meminta render pertama untuk gaya ini. */
+  onGenerate?: () => void;
 }
 
 /**
  * Preview Virtual Try-On: menampilkan foto asli selagi simulasi AI dibuat, lalu
- * berganti ke hasil render Fal.ai untuk gaya yang sedang dipilih.
+ * berganti ke hasil render AI untuk gaya yang sedang dipilih.
  */
 export function TryOnPreview({
   photoUri,
@@ -33,11 +39,15 @@ export function TryOnPreview({
   resultUri,
   isGenerating = false,
   isMock = false,
+  isHorde = false,
+  progressText,
   errorMessage,
   onRetry,
+  onGenerate,
 }: TryOnPreviewProps) {
   const hairPath = HAIR_PATHS[((variantIndex % HAIR_PATHS.length) + HAIR_PATHS.length) % HAIR_PATHS.length];
   const hasResult = Boolean(resultUri);
+  const canGenerate = !hasResult && !isGenerating && !errorMessage && Boolean(onGenerate);
 
   return (
     <View className="overflow-hidden rounded-3xl border border-ink-border bg-ink-card">
@@ -67,19 +77,17 @@ export function TryOnPreview({
 
         <View className="absolute left-3 top-3 flex-row items-center gap-1.5 rounded-full border border-white/15 bg-black/45 px-3 py-1">
           <View className={`h-1.5 w-1.5 rounded-full ${hasResult ? 'bg-gold' : 'bg-white/45'}`} />
-          <Text className="text-[9.5px] font-semibold tracking-wide text-white/75">
-            {hasResult
-              ? isMock
-                ? 'CONTOH RENDER · BUKAN HASIL AI'
-                : 'SIMULASI AI'
-              : 'PREVIEW VIRTUAL TRY-ON'}
+          <Text className="text-[10px] font-medium text-white/80">
+            {hasResult ? (isMock ? 'Contoh render' : 'Simulasi AI') : 'Preview'}
           </Text>
         </View>
 
         {isGenerating ? (
-          <View className="absolute right-3 top-3 flex-row items-center gap-1.5 rounded-full border border-gold/40 bg-black/60 px-2.5 py-1">
+          <View className="absolute right-3 top-3 flex-row items-center gap-1.5 rounded-full border border-white/15 bg-black/60 px-2.5 py-1">
             <ActivityIndicator size="small" color="#F59E0B" />
-            <Text className="text-[9.5px] font-semibold text-white/80">Membuat simulasi…</Text>
+            <Text className="text-[10px] font-medium text-white/80">
+              {progressText || 'Membuat simulasi'}
+            </Text>
           </View>
         ) : null}
 
@@ -100,10 +108,29 @@ export function TryOnPreview({
           </View>
         ) : null}
 
+        {canGenerate ? (
+          <View className="absolute inset-0 items-center justify-center bg-black/55 px-5">
+            <Text className="text-center text-[13px] font-bold text-white">Belum dirender</Text>
+            <Text className="mt-1.5 max-w-[240px] text-center text-[11px] leading-5 text-white/65">
+              {isMock
+                ? 'Pakai gambar contoh. Tidak ada biaya.'
+                : isHorde
+                  ? 'Gratis lewat GPU relawan AI Horde. Antre bisa beberapa menit.'
+                  : 'Render dari fotomu memakai 1 permintaan Pollinations.'}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={onGenerate}
+              className="mt-3 min-h-[44px] justify-center rounded-xl bg-gold px-5">
+              <Text className="text-[12px] font-extrabold text-ink">Buat render</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
         <View className="absolute bottom-0 left-0 right-0 p-3.5">
-          <View className="flex-row items-center gap-3 rounded-2xl border border-white/10 bg-black/55 p-3">
-            <View className="h-12 w-12 items-center justify-center rounded-2xl border border-gold/50 bg-gold-soft">
-              <Svg width={32} height={22} viewBox="0 0 200 125">
+          <View className="flex-row items-center gap-3 rounded-xl border border-white/10 bg-black/55 p-3">
+            <View className="h-10 w-10 items-center justify-center rounded-lg bg-gold-soft">
+              <Svg width={26} height={18} viewBox="0 0 200 125">
                 <Path
                   d={hairPath}
                   fill="#3A2A20"
@@ -115,22 +142,8 @@ export function TryOnPreview({
             </View>
 
             <View className="flex-1">
-              <Text className="text-[9px] font-bold uppercase tracking-widest text-gold">
-                Gaya terpilih
-              </Text>
-              <Text className="mt-0.5 text-lg font-extrabold text-white">{styleName}</Text>
-            </View>
-
-            <View
-              className={`rounded-full px-2.5 py-1 ${
-                hasResult ? 'bg-emerald-400/20' : 'bg-gold'
-              }`}>
-              <Text
-                className={`text-[9.5px] font-extrabold ${
-                  hasResult ? 'text-emerald-300' : 'text-ink'
-                }`}>
-                {hasResult ? (isMock ? 'CONTOH' : 'HASIL AI') : 'AI PICK'}
-              </Text>
+              <Text className="text-[10px] text-white/60">Gaya dipilih</Text>
+              <Text className="mt-0.5 text-[16px] font-bold text-white">{styleName}</Text>
             </View>
           </View>
         </View>
