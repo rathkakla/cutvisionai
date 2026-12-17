@@ -103,31 +103,31 @@ Centang semuanya; kalau ada yang gagal, bagian 6 menjelaskan cara membaca gejala
 **Layar Scan (`/scan`)**
 
 - [ ] Tombol **Pilih dari Galeri** membuka dialog file, **tanpa** layar merah `removeChild`.
-- [ ] Setelah memilih foto: muncul label `FOTO GALERI`, status "Foto galeri siap dianalisis",
+- [ ] Setelah memilih foto: muncul label `FOTO GALERI`, status "Foto siap",
       dan tombol **Pakai kamera** untuk kembali ke kamera.
+- [ ] Deteksi tipe rambut berjalan **sendiri** setelah foto dipilih (label berubah ke
+      "Membaca..." tanpa menekan tombol), lalu menandai satu kartu rambut.
 - [ ] Memilih foto kedua kali tetap berfungsi (tidak error, tidak macet).
 - [ ] Menutup dialog tanpa memilih foto tidak membuat layar macet; tombol **Pilih dari
       Galeri** masih membuka dialog lagi.
 - [ ] Memilih file yang bukan gambar (mis. `.jpg` berisi teks, atau HEIC di Chrome)
-      menampilkan pesan "Foto itu tidak bisa dibaca browser ini…", aplikasi tidak macet.
+      menampilkan pesan "Format foto tidak didukung…", aplikasi tidak macet.
 - [ ] Foto besar (mis. 3000×3750) tetap terkirim ke analisis dan tampil sebagai versi
       kompres 800px.
 - [ ] Kartu ikon tipe rambut (5): hanya satu yang aktif (border emas, ikon dan label
       berubah warna), baris kedua tetap selebar baris pertama.
-- [ ] Tombol **Deteksi otomatis** di samping judul "Tipe Rambut Asli": saat ditekan
-      berubah jadi "Membaca..." dengan spinner, lalu memilih salah satu kartu rambut.
-- [ ] Setelah deteksi muncul baris "Perkiraan dari siluet: {tipe}, keyakinan
-      rendah/sedang. Ketuk pilihan lain kalau tidak cocok."
+- [ ] Tombol **Baca ulang** di samping judul "Tipe rambut": saat ditekan berubah jadi
+      "Membaca..." dengan spinner, lalu memilih salah satu kartu rambut.
+- [ ] Setelah deteksi muncul baris "Terdeteksi {tipe} · ketuk untuk koreksi".
 - [ ] Mengetuk kartu rambut lain menghapus baris perkiraan (koreksi satu ketuk) dan
       kartu itu menjadi aktif.
-- [ ] Foto dengan rambut sedikit di frame menampilkan "Rambut belum cukup terlihat di
-      foto ini. Pilih manual di bawah." dan aplikasi tetap bisa dianalisis setelah
-      memilih tipe manual.
+- [ ] Foto dengan rambut sedikit di frame menampilkan "Rambut tidak terbaca." dan
+      **analisis tetap bisa dijalankan tanpa memilih tipe rambut**.
 - [ ] Deteksi berjalan tanpa mengunggah foto: tidak ada request jaringan ke server
       selain model `.tflite` dan runtime MediaPipe dari CDN.
 - [ ] Kartu preferensi: hanya satu yang aktif (border emas + titik centang penuh).
-- [ ] Menekan **Analisis Gaya Rambut** tanpa tipe rambut/preferensi menampilkan pesan
-      merah yang jelas (bukan crash).
+- [ ] Menekan **Analisis** tanpa preferensi (mode normal) menampilkan pesan merah yang
+      jelas, bukan crash. Di mode barber preferensi boleh kosong.
 
 **Layar Analyzing (`/analyzing`)**
 
@@ -141,13 +141,21 @@ Centang semuanya; kalau ada yang gagal, bagian 6 menjelaskan cara membaca gejala
 **Layar Result (`/result`)**
 
 - [ ] Badge bentuk wajah memakai **hasil pengukuran sendiri**, bukan jawaban model.
-- [ ] Teks "{n} opsi yang cocok dengan wajah dan rambutmu." tampil, dan nama gaya **bukan**
-      tiga nama hardcoded mock (`Textured French Crop`, `Short Taper dengan Tekstur`,
-      `Modern Side Part Rendah`) kalau memakai API asli.
-- [ ] Chip "Diukur dari 478 landmark MediaPipe" tampil berwarna hijau.
-- [ ] Mode `mock`: label `CONTOH RENDER` + hint "Mode contoh:" tampil.
-- [ ] Tombol **Prompt Visual (English)** membuka/menutup teks prompt.
-- [ ] **Hapus Foto & Ulangi** langsung kembali ke `/`; foto asli dan semua hasil
+- [ ] Kalau deteksi rambut gagal, badge menampilkan "Rambut tidak terdeteksi" dan
+      halaman tetap tampil (tidak memantul balik ke `/scan`).
+- [ ] Nama gaya **bukan** tiga nama hardcoded mock (`Textured French Crop`, `Short Taper
+      dengan Tekstur`, `Modern Side Part Rendah`) kalau memakai API asli.
+- [ ] Chip "478 landmark MediaPipe" tampil berwarna hijau.
+- [ ] Pemilih warna rambut ada di bagian **Simulasi**: 5 warna + **Asli**. Warna yang
+      cocok dengan undertone diberi titik emas, dan **urutan swatch tidak berubah**.
+- [ ] Baris di bawah pemilih menampilkan "Kulit {hangat|dingin|netral} · titik emas =
+      paling menyatu" (web). Di native baris itu berganti jadi "Pilih warna untuk
+      melihatnya di render AI." karena undertone belum bisa dibaca.
+- [ ] Mengganti warna mengosongkan hasil render lama, lalu **Buat render** memakai warna
+      baru.
+- [ ] Mode `mock`: label `CONTOH RENDER` + hint "Mode contoh, bukan fotomu." tampil.
+- [ ] Tombol **Prompt simulasi** membuka/menutup teks prompt.
+- [ ] **Hapus foto & ulangi** langsung kembali ke `/`; foto asli dan semua hasil
       simulasi hilang dari memori (tab tidak menampilkan gambar lama saat sesi baru).
 - [ ] Tombol **Coba filter rambut** membuka `/live`.
 
@@ -162,6 +170,8 @@ Centang semuanya; kalau ada yang gagal, bagian 6 menjelaskan cara membaca gejala
 - [ ] Memilih warna (Hitam, Cokelat, Pirang, Merah, Abu) langsung mengubah warna rambut
       asli di kamera. Tidak ada topi atau kubah 3D: siluet, helai, dan gerakan rambut tetap
       milik pengguna.
+- [ ] Kalau foto sesi sudah ada dan undertone terbaca, swatch yang cocok diberi titik
+      emas (urutan tetap). Kalau belum, tidak ada titik emas dan kamera tetap berjalan.
 - [ ] Tepi warna mengikuti helai rambut, tanpa garis lingkaran keras di dahi.
 - [ ] Rambut panjang ikut diwarnai sampai ujungnya, tidak berhenti di alis.
 - [ ] "Asli" mengembalikan tampilan kamera tanpa warna.

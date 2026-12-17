@@ -44,9 +44,9 @@ npx expo-doctor
 | Layar | File | Isi |
 | --- | --- | --- |
 | Welcome & privasi | `src/app/index.tsx` | Judul, tagline, kebijakan privasi, checkbox persetujuan eksplisit, CTA |
-| Scan wajah | `src/app/scan.tsx` | Preview kamera depan + bingkai oval, opsi galeri, chip tipe rambut, pilihan preferensi gaya |
+| Scan wajah | `src/app/scan.tsx` | Preview kamera depan + bingkai oval, opsi galeri, deteksi tipe rambut otomatis, pilihan preferensi gaya |
 | Proses AI | `src/app/analyzing.tsx` | Scanner animasi, overlay 478 landmark, pengukuran rasio, panggilan Gemini, kartu error + **Coba Lagi** |
-| Hasil | `src/app/result.tsx` | Bentuk wajah + sumber deteksi, simulasi Virtual Try-On, tab gaya dari AI, alasan, panduan barber, prompt visual, reset sesi |
+| Hasil | `src/app/result.tsx` | Bentuk wajah + sumber deteksi, pemilih warna rambut dengan kecocokan undertone, simulasi Virtual Try-On, tab gaya dari AI, alasan, panduan barber, prompt visual, reset sesi |
 
 Data sesi (foto, tipe rambut, preferensi, hasil deteksi, rekomendasi) disimpan di `src/context/cutvision-context.tsx` — hanya di memori React, tanpa AsyncStorage atau database.
 
@@ -175,6 +175,27 @@ Catatan keamanan dan privasi:
   terlihat seperti topi.
 - Implementasi: `src/components/hair3d/hair-live.web.tsx` (shader),
   `src/services/hairDetection/hair-video.web.ts` (mask).
+
+## Undertone Kulit & Kecocokan Warna
+
+Sebelum pengguna memilih warna, `src/services/skinTone.web.ts` menaksir undertone
+kulit dari fotonya:
+
+- Foto diperkecil ke 256 px, lalu **semua piksel yang bentuknya masuk akal sebagai
+  kulit** diambil sampelnya. Rata-rata ratusan piksel jauh lebih stabil daripada
+  satu titik yang bisa kebetulan kena bayangan atau highlight.
+- Rata-rata RGB diubah ke hue/saturasi. Hue < 18° = **dingin**, > 27° = **hangat**,
+  di antaranya **netral**; saturasi di bawah 0.14 juga netral karena warna nyaris
+  abu-abu tidak punya undertone yang bisa dibaca.
+- Tiap warna di `HAIR_COLOR_OPTIONS` punya daftar `undertones`. Warna yang cocok
+  diberi **titik emas** di pemilih warna, dan **urutannya tidak diubah** supaya
+  posisi swatch tetap hafal saat mencoba beberapa warna berturut-turut.
+- Hasilnya perkiraan, bukan diagnosis; UI hanya menampilkan "hangat/dingin/netral".
+- **Web only.** React Native tidak punya kanvas untuk membaca piksel foto, jadi di
+  native label kecocokan disembunyikan dan pemilih warna tetap berfungsi lewat
+  render AI di `/result`.
+- Nama shade (mis. `Chestnut Brown`) netral, bukan merek cat: merek berbeda antar
+  negara dan tidak bisa dijamin tersedia.
 
 ## Galeri di Web
 

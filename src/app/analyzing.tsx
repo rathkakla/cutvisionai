@@ -111,7 +111,9 @@ export default function AnalyzingScreen() {
     // Di mode barber preferensi gaya boleh kosong; Gemini diberi arahan netral.
     const hasPreference = Boolean(preference) || barberMode;
 
-    if (!photo || !hairType || !hasPreference) {
+    // Tipe rambut opsional: deteksi otomatis bisa gagal dan itu bukan alasan
+    // menghentikan analisis bentuk wajah.
+    if (!photo || !hasPreference) {
       router.replace(photo ? '/scan' : '/');
       return;
     }
@@ -163,7 +165,7 @@ export default function AnalyzingScreen() {
           ratios: current.measurements.ratios,
           confidence: current.confidence,
           alternatifBentuk: current.alternatives,
-          tipeRambut: getHairTypeLabel(hairType),
+          tipeRambut: hairType ? getHairTypeLabel(hairType) : 'Tidak terdeteksi',
           preferensiGaya: preference
             ? getPreferenceLabel(preference)
             : 'Netral (diserahkan ke barber)',

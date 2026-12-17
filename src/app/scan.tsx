@@ -65,6 +65,7 @@ export default function ScanScreen() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [isDetectingHair, setIsDetectingHair] = useState(false);
+  const [detectNote, setDetectNote] = useState<string | null>(null);
   const [hairGuess, setHairGuess] = useState<{
     type: HairTypeId;
     confidence: 'low' | 'medium';
@@ -73,6 +74,8 @@ export default function ScanScreen() {
   // Naik setiap kali pengguna memilih tipe rambut sendiri, supaya hasil deteksi
   // yang selesai belakangan tidak menimpa pilihan itu.
   const detectToken = useRef(0);
+  /** Foto yang sudah pernah dibaca otomatis; mencegah deteksi dobel. */
+  const lastAutoUri = useRef<string | null>(null);
 
   const { hairType, preference, barberMode, setPhoto, setHairType, setPreference } = useCutVision();
 
@@ -96,7 +99,7 @@ export default function ScanScreen() {
 
     permissionRequested.current = true;
     requestPermission().catch(() => {
-      setMessage('Izin kamera tidak bisa diminta sekarang. Kamu masih bisa pilih dari galeri.');
+      setMessage('Izin kamera ditolak. Pakai galeri.');
     });
   }, [permission, requestPermission]);
 
@@ -130,23 +133,21 @@ export default function ScanScreen() {
       }
 
       if (outcome.status === 'denied') {
-        setMessage('Akses galeri ditolak. Aktifkan izin galeri di pengaturan HP, ya.');
+        setMessage('Akses galeri ditolak.');
         return;
       }
 
       if (outcome.status === 'unsupported') {
-        setMessage(
-          'Foto itu tidak bisa dibaca browser ini. Pilih foto JPG/PNG, atau ubah format kamera iPhone ke "Paling Kompatibel" lalu coba lagi.',
-        );
+        setMessage('Format foto tidak didukung. Pakai JPG/PNG.');
       }
     } catch {
-      setMessage('Gagal membuka galeri. Coba lagi sebentar.');
+      setMessage('Galeri gagal dibuka.');
     }
   };
 
-  const takePhoto = async (): Promise<LocalPhoto> => {
+  const takePhoto = useCallback(async (): Promise<LocalPhoto> => {
     if (!cameraRef.current || !cameraReady) {
-      throw new Error('Kamera belum siap. Tunggu sebentar lalu coba lagi.');
+      throw new Error('Kamera belum siap.');
     }
 
     const captured: CameraCapturedPicture | undefined = await cameraRef.current.takePictureAsync({
@@ -154,24 +155,24 @@ export default function ScanScreen() {
     });
 
     if (!captured?.uri) {
-      throw new Error('Foto gagal diambil. Coba posisikan wajah lalu ulangi.');
+      throw new Error('Foto gagal diambil.');
     }
 
     return { uri: captured.uri, width: captured.width, height: captured.height };
-  };
+  }, [cameraReady]);
 
   /**
    * Menebak tipe rambut dari siluet lewat segmentasi MediaPipe di perangkat.
    * Hasilnya saran, bukan keputusan: pengguna tetap bisa mengoreksi dengan satu ketuk.
    */
-  const detectHair = async () => {
+  const detectHair = useCallback(async () => {
     if (isDetectingHair) {
       return;
     }
 
     const token = ++detectToken.current;
     setIsDetectingHair(true);
-    setMessage(null);
+    setDetectNote(null);
 
     try {
       const source = pickedPhoto ?? (await takePhoto());
@@ -188,7 +189,7 @@ export default function ScanScreen() {
 
       if (!guess) {
         setHairGuess(null);
-        setMessage('Rambut belum cukup terlihat di foto ini. Pilih manual di bawah.');
+        setDetectNote('Rambut tidak terbaca.');
         return;
       }
 
@@ -199,26 +200,34 @@ export default function ScanScreen() {
         return;
       }
       setHairGuess(null);
-      setMessage('Deteksi otomatis gagal di perangkat ini. Pilih manual di bawah.');
+      setDetectNote('Deteksi gagal di perangkat ini.');
     } finally {
       setIsDetectingHair(false);
     }
-  };
+  }, [isDetectingHair, pickedPhoto, setHairType, takePhoto]);
+
+  // Deteksi berjalan sendiri begitu foto tersedia, jadi pengguna tidak perlu
+  // menekan apa pun sebelum menganalisis.
+  useEffect(() => {
+    const uri = pickedPhoto?.uri ?? null;
+    if (!uri || uri === lastAutoUri.current) {
+      return;
+    }
+    lastAutoUri.current = uri;
+    void detectHair();
+  }, [pickedPhoto, detectHair]);
 
   const chooseHairType = (id: HairTypeId) => {
     detectToken.current += 1;
     setHairGuess(null);
+    setDetectNote(null);
     setHairType(id);
   };
 
   const handleAnalyze = async () => {
-    if (!hairType) {
-      setMessage('Pilih tipe rambut asli kamu dulu.');
-      return;
-    }
     // Mode barber: preferensi gaya dilewati karena barber yang memutuskan di kursi.
     if (!preference && !barberMode) {
-      setMessage('Pilih preferensi gaya yang paling kamu suka.');
+      setMessage('Pilih preferensi gaya dulu.');
       return;
     }
 
@@ -262,15 +271,9 @@ export default function ScanScreen() {
             {barberMode ? (
               <View className="mt-3 flex-row items-center gap-2 rounded-xl border border-ink-border bg-ink-card px-3.5 py-2.5">
                 <Scissors size={14} color="#F59E0B" />
-                <Text className="flex-1 text-[11.5px] leading-4 text-white/70">
-                  Mode barber: preferensi opsional, hasil berisi panduan teknis.
-                </Text>
+                <Text className="flex-1 text-[11.5px] leading-4 text-white/70">Mode barber</Text>
               </View>
             ) : null}
-
-            <Text className="mt-4 text-[12.5px] leading-5 text-white/60">
-              Wajah di dalam bingkai, cahaya cukup.
-            </Text>
 
             <View className="mt-4 overflow-hidden rounded-3xl border border-ink-border bg-ink-card">
               <View style={{ aspectRatio: 3 / 4 }}>
@@ -311,7 +314,7 @@ export default function ScanScreen() {
                           Kamera sedang tidak aktif
                         </Text>
                         <Text className="mt-1 text-center text-xs leading-5 text-white/60">
-                          Coba aktifkan ulang atau pilih dari galeri.
+                          Coba aktifkan ulang.
                         </Text>
                         <Pressable
                           accessibilityRole="button"
@@ -335,8 +338,8 @@ export default function ScanScreen() {
                         </Text>
                         <Text className="mt-1 text-center text-xs leading-5 text-white/60">
                           {permission.canAskAgain
-                            ? 'Kamera depan hanya dipakai untuk memindai wajah.'
-                            : 'Aktifkan izin lewat pengaturan HP, atau pilih dari galeri.'}
+                            ? 'Kamera depan untuk memindai wajah.'
+                            : 'Aktifkan lewat pengaturan, atau pakai galeri.'}
                         </Text>
                         <Pressable
                           accessibilityRole="button"
@@ -366,7 +369,7 @@ export default function ScanScreen() {
                     <View className="absolute bottom-4 left-0 right-0 items-center">
                       <View className="rounded-full border border-white/15 bg-black/45 px-3 py-1.5">
                         <Text className="text-[11px] font-medium text-white/80">
-                          Posisikan wajah di dalam bingkai
+                          Wajah di dalam bingkai
                         </Text>
                       </View>
                     </View>
@@ -402,9 +405,9 @@ export default function ScanScreen() {
                 />
                 <Text className="text-[11px] text-white/60">
                   {cameraError
-                    ? 'Kamera bermasalah, pakai galeri.'
+                    ? 'Kamera bermasalah.'
                     : pickedPhoto
-                      ? 'Foto galeri siap dianalisis.'
+                      ? 'Foto siap.'
                       : 'Kamera depan'}
                 </Text>
               </View>
@@ -421,9 +424,10 @@ export default function ScanScreen() {
 
             <View className="mt-7 gap-3">
               <View className="flex-row items-center justify-between gap-3">
-                <SectionHeading title="Tipe rambut" required />
+                <SectionHeading title="Tipe rambut" />
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityLabel="Baca ulang tipe rambut"
                   accessibilityState={{ busy: isDetectingHair, disabled: isDetectingHair }}
                   disabled={isDetectingHair}
                   onPress={detectHair}
@@ -441,7 +445,7 @@ export default function ScanScreen() {
                     className={`text-[11px] font-bold ${
                       isDetectingHair ? 'text-white/50' : 'text-gold'
                     }`}>
-                    {isDetectingHair ? 'Membaca...' : 'Deteksi otomatis'}
+                    {isDetectingHair ? 'Membaca...' : hairType ? 'Baca ulang' : 'Deteksi'}
                   </Text>
                 </Pressable>
               </View>
@@ -466,15 +470,11 @@ export default function ScanScreen() {
                   Terdeteksi{' '}
                   {HAIR_TYPE_OPTIONS.find((option) => option.id === hairGuess.type)?.label ??
                     hairGuess.type}
-                  {' '}
-                  ({hairGuess.confidence === 'medium' ? 'keyakinan sedang' : 'keyakinan rendah'}).
-                  Ketuk pilihan lain kalau tidak cocok.
+                  {' · ketuk untuk koreksi'}
                 </Text>
-              ) : (
-                <Text className="text-[11px] leading-4 text-white/55">
-                  Tidak yakin? Deteksi otomatis membaca siluet rambut.
-                </Text>
-              )}
+              ) : detectNote ? (
+                <Text className="text-[11px] leading-4 text-white/55">{detectNote}</Text>
+              ) : null}
             </View>
 
             <View className="mt-7 gap-3">
@@ -493,11 +493,6 @@ export default function ScanScreen() {
                   </View>
                 ))}
               </View>
-              {barberMode ? (
-                <Text className="text-[11px] leading-4 text-white/55">
-                  Kosongkan kalau tidak ada permintaan khusus.
-                </Text>
-              ) : null}
             </View>
 
             {message ? (

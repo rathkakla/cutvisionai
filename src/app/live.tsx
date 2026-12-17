@@ -7,9 +7,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { HairLive } from '@/components/hair3d/hair-live';
 import { ScreenHeader } from '@/components/screen-header';
 import { useCutVision } from '@/context/cutvision-context';
-import { getHairColorPromptLabel } from '@/data/hairstyles';
+import { getFlatteringColorIds, getHairColorPromptLabel } from '@/data/hairstyles';
 import { formatHordeProgress } from '@/lib/horde-progress';
 import { readPhotoAsBase64 } from '@/lib/image';
+import { useSkinTone } from '@/lib/use-skin-tone';
 import {
   TryOnError,
   generateVirtualTryOn,
@@ -39,6 +40,8 @@ export default function LiveScreen() {
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<HordeProgress | null>(null);
   const tryOnIsHorde = isTryOnHorde();
+  const skinTone = useSkinTone(photo?.uri);
+  const flattering = getFlatteringColorIds(skinTone?.undertone ?? null);
 
   const abortRef = useRef<AbortController | null>(null);
   const base64Ref = useRef<{ uri: string; promise: Promise<string> } | null>(null);
@@ -157,9 +160,7 @@ export default function LiveScreen() {
               {formatHordeProgress(progress) ?? 'Membuat render gaya ini'}
             </Text>
             <Text className="mt-1 text-center text-[11px] text-white/55">
-              {tryOnIsHorde
-                ? 'Gratis lewat GPU relawan. Antre bisa beberapa menit, jangan tutup layar ini.'
-                : 'Biasanya 5-30 detik.'}
+              {tryOnIsHorde ? 'Antre beberapa menit, jangan tutup layar.' : 'Biasanya 5-30 detik.'}
             </Text>
           </View>
         ) : null}
@@ -202,9 +203,6 @@ export default function LiveScreen() {
           <View className="absolute bottom-0 left-0 right-0 border-t border-white/10 bg-black/65 p-3.5">
             <Text className="text-[10px] text-white/55">Gaya dipilih</Text>
             <Text className="mt-0.5 text-[14px] font-bold text-white">{activeStyle.namaGaya}</Text>
-            <Text className="mt-1 text-[10.5px] text-white/50">
-              Render dari fotomu, bukan kamera langsung.
-            </Text>
           </View>
         ) : null}
       </View>
@@ -216,11 +214,16 @@ export default function LiveScreen() {
         <ScreenHeader title="Filter Rambut" />
 
         <Text className="mt-3 text-[12.5px] leading-5 text-white/60">
-          Warna langsung di kamera. Ketuk gaya untuk melihat render AI di sini.
+          Warna di kamera. Ketuk gaya untuk render AI.
         </Text>
 
         <View className="mt-4 flex-1">
-          <HairLive color={hairColor} onColorChange={setHairColor} overlay={overlay} />
+          <HairLive
+            color={hairColor}
+            onColorChange={setHairColor}
+            flattering={flattering}
+            overlay={overlay}
+          />
         </View>
 
         {photo && styles.length > 0 ? (
@@ -285,8 +288,8 @@ export default function LiveScreen() {
 
         <Text className="mt-3 text-[11px] leading-4 text-white/55">
           {tryOnIsHorde
-            ? 'Warna aman untuk semua gaya. Render AI gratis lewat GPU relawan AI Horde, antre bisa beberapa menit. Kamera tidak direkam.'
-            : 'Warna aman untuk semua gaya. Render AI memakai pollen. Kamera tidak direkam.'}
+            ? 'Render gratis lewat GPU relawan. Kamera tidak direkam.'
+            : 'Render memakai pollen. Kamera tidak direkam.'}
         </Text>
       </View>
     </SafeAreaView>

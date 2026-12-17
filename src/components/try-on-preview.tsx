@@ -113,10 +113,10 @@ export function TryOnPreview({
             <Text className="text-center text-[13px] font-bold text-white">Belum dirender</Text>
             <Text className="mt-1.5 max-w-[240px] text-center text-[11px] leading-5 text-white/65">
               {isMock
-                ? 'Pakai gambar contoh. Tidak ada biaya.'
+                ? 'Gambar contoh, tanpa biaya.'
                 : isHorde
-                  ? 'Gratis lewat GPU relawan AI Horde. Antre bisa beberapa menit.'
-                  : 'Render dari fotomu memakai 1 permintaan Pollinations.'}
+                  ? 'Antre beberapa menit.'
+                  : '1 permintaan Pollinations.'}
             </Text>
             <Pressable
               accessibilityRole="button"

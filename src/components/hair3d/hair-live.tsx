@@ -16,6 +16,8 @@ export function HairLive({
 }: {
   color: HairColorId | null;
   onColorChange: (color: HairColorId | null) => void;
+  /** Tidak dipakai di native: tidak ada swatch warna yang bisa digambar. */
+  flattering?: HairColorId[];
   overlay?: ReactNode;
 }) {
   return (
@@ -25,8 +27,7 @@ export function HairLive({
           Filter rambut butuh versi web
         </Text>
         <Text className="mt-2 text-center text-[11.5px] leading-5 text-white/55">
-          Pratinjau kamera dengan warna rambut memakai WebGL dan MediaPipe, yang belum berjalan di
-          aplikasi native. Buka CutVision di browser untuk mencobanya.
+          Buka CutVision di browser untuk mewarnai rambut langsung di kamera.
         </Text>
       </View>
 

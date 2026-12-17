@@ -107,6 +107,8 @@ interface HairLiveProps {
   /** `null` berarti ikuti warna rambut asli dari kamera. */
   color: HairColorId | null;
   onColorChange: (color: HairColorId | null) => void;
+  /** Warna yang menyatu dengan undertone kulit; ditandai titik emas. */
+  flattering?: HairColorId[];
   /** Ditumpuk di atas area kamera, mis. pratinjau hasil render AI. */
   overlay?: ReactNode;
 }
@@ -119,7 +121,7 @@ interface HairLiveProps {
  * dalam mask itu. Semua pemrosesan terjadi di halaman ini; tidak ada data yang
  * dikirim keluar perangkat.
  */
-export function HairLive({ color, onColorChange, overlay }: HairLiveProps) {
+export function HairLive({ color, onColorChange, flattering = [], overlay }: HairLiveProps) {
   const containerRef = useRef<ComponentRef<typeof View> | null>(null);
   const colorRef = useRef<HairColorId | null>(color);
   /** Dipasang oleh efek kamera; dipanggil ulang saat warna pilihan berubah. */
@@ -530,11 +532,16 @@ export function HairLive({ color, onColorChange, overlay }: HairLiveProps) {
           </Pressable>
           {HAIR_COLOR_OPTIONS.map((option) => {
             const active = color === option.id;
+            const recommended = flattering.includes(option.id);
             return (
               <Pressable
                 key={option.id}
                 accessibilityRole="button"
-                accessibilityLabel={`Warna ${option.label}`}
+                accessibilityLabel={
+                  recommended
+                    ? `Warna ${option.label}, cocok dengan warna kulitmu`
+                    : `Warna ${option.label}`
+                }
                 accessibilityState={{ selected: active }}
                 onPress={() => onColorChange(option.id)}
                 className={`h-11 w-11 items-center justify-center rounded-full ${
@@ -546,6 +553,9 @@ export function HairLive({ color, onColorChange, overlay }: HairLiveProps) {
                   }}
                   className={`h-6 w-6 rounded-full ${active ? '' : 'border border-white/25'}`}
                 />
+                {recommended ? (
+                  <View className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full border border-ink bg-gold" />
+                ) : null}
               </Pressable>
             );
           })}

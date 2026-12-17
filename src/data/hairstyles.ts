@@ -1,4 +1,5 @@
 import type { FaceShapeLabel } from '@/services/faceLandmark/types';
+import type { SkinUndertone } from '@/services/skinTone';
 
 export type HairTypeId = 'lurus' | 'ikal' | 'mengembang' | 'kaku' | 'kribo';
 
@@ -15,6 +16,10 @@ export interface HairColorOption {
   hex: number;
   /** Nama bahasa Inggris, dipakai prompt image model. */
   promptLabel: string;
+  /** Nama shade yang bisa disebut ke barber. */
+  shade: string;
+  /** Undertone kulit yang membuat warna ini menyatu, bukan menabrak. */
+  undertones: SkinUndertone[];
 }
 
 export type PreferenceId = 'formal' | 'natural' | 'low-maintenance' | 'trendy';
@@ -66,11 +71,46 @@ export const PREFERENCE_OPTIONS: SelectOption<PreferenceId>[] = [
  * seperti topi, sedangkan pirang madu masih masuk akal sebagai hasil pewarnaan.
  */
 export const HAIR_COLOR_OPTIONS: HairColorOption[] = [
-  { id: 'hitam', label: 'Hitam', hex: 0x151110, promptLabel: 'natural black' },
-  { id: 'cokelat', label: 'Cokelat', hex: 0x553a26, promptLabel: 'warm chestnut brown' },
-  { id: 'pirang', label: 'Pirang', hex: 0x9c7b46, promptLabel: 'honey blonde' },
-  { id: 'merah', label: 'Merah', hex: 0x633026, promptLabel: 'copper auburn' },
-  { id: 'abu', label: 'Abu', hex: 0x6e6f73, promptLabel: 'ash brown' },
+  {
+    id: 'hitam',
+    label: 'Hitam',
+    hex: 0x151110,
+    promptLabel: 'natural black',
+    shade: 'Natural Black',
+    undertones: ['cool', 'neutral'],
+  },
+  {
+    id: 'cokelat',
+    label: 'Cokelat',
+    hex: 0x553a26,
+    promptLabel: 'warm chestnut brown',
+    shade: 'Chestnut Brown',
+    undertones: ['warm', 'neutral'],
+  },
+  {
+    id: 'pirang',
+    label: 'Pirang',
+    hex: 0x9c7b46,
+    promptLabel: 'honey blonde',
+    shade: 'Honey Blonde',
+    undertones: ['warm'],
+  },
+  {
+    id: 'merah',
+    label: 'Merah',
+    hex: 0x633026,
+    promptLabel: 'copper auburn',
+    shade: 'Copper Auburn',
+    undertones: ['warm'],
+  },
+  {
+    id: 'abu',
+    label: 'Abu',
+    hex: 0x6e6f73,
+    promptLabel: 'ash brown',
+    shade: 'Ash Brown',
+    undertones: ['cool'],
+  },
 ];
 
 export function getHairTypeLabel(id: HairTypeId): string {
@@ -96,4 +136,35 @@ export function getHairColorHex(id: HairColorId): number {
 /** Nama warna untuk prompt image model, bukan untuk ditampilkan ke pengguna. */
 export function getHairColorPromptLabel(id: HairColorId): string {
   return findHairColor(id)?.promptLabel ?? 'natural black';
+}
+
+/** Nama shade netral, untuk dibaca barber atau dipakai saat membeli cat. */
+export function getHairColorShade(id: HairColorId): string {
+  return findHairColor(id)?.shade ?? 'Natural Black';
+}
+
+/**
+ * Apakah warna ini cocok dengan undertone kulit pengguna.
+ *
+ * `null` berarti belum diketahui (mis. versi native tidak bisa membaca piksel),
+ * jadi UI tidak menampilkan label apa pun daripada menebak.
+ */
+export function isColorFlattering(
+  id: HairColorId,
+  undertone: SkinUndertone | null,
+): boolean | null {
+  if (!undertone) {
+    return null;
+  }
+  return findHairColor(id)?.undertones.includes(undertone) ?? null;
+}
+
+/** Warna yang menyatu dengan undertone, dipakai untuk menandai pilihan. */
+export function getFlatteringColorIds(undertone: SkinUndertone | null): HairColorId[] {
+  if (!undertone) {
+    return [];
+  }
+  return HAIR_COLOR_OPTIONS.filter((option) => option.undertones.includes(undertone)).map(
+    (option) => option.id,
+  );
 }

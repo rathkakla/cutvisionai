@@ -13,14 +13,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Wordmark } from '@/components/brand';
 import { BarberBriefCard, BarberBriefModal } from '@/components/barber-brief';
+import { HairColorPicker } from '@/components/hair-color-picker';
 import { PrimaryButton } from '@/components/primary-button';
 import { SectionHeading } from '@/components/section-heading';
 import { TryOnPreview } from '@/components/try-on-preview';
 import { useCutVision } from '@/context/cutvision-context';
-import { getHairColorLabel, getHairColorPromptLabel, getHairTypeLabel } from '@/data/hairstyles';
+import { getHairColorPromptLabel, getHairTypeLabel } from '@/data/hairstyles';
 import { formatHordeProgress } from '@/lib/horde-progress';
 import { readPhotoAsBase64 } from '@/lib/image';
 import { releasePickedPhotos } from '@/lib/photo-picker';
+import { useSkinTone } from '@/lib/use-skin-tone';
+import { clearSkinToneCache } from '@/services/skinTone';
 import {
   TryOnError,
   generateVirtualTryOn,
@@ -55,6 +58,7 @@ export default function ResultScreen() {
     recommendation,
     tryOnImages: sharedTryOn,
     setTryOnImage,
+    setHairColor,
     clearTryOnImages,
     clearSession,
   } = useCutVision();
@@ -86,6 +90,11 @@ export default function ResultScreen() {
   const tryOnInFlightRef = useRef<Set<number>>(new Set());
   const abortControllersRef = useRef<Map<number, AbortController>>(new Map());
   const sessionTokenRef = useRef(0);
+
+  // Undertone kulit menandai warna rambut yang menyatu dengan wajah. `null`
+  // berarti belum diketahui (native belum bisa membaca piksel foto), dan
+  // pemilih warna tetap berfungsi tanpa penanda.
+  const skinTone = useSkinTone(photo?.uri);
 
   const requestTryOn = useCallback(
     async (index: number, force = false) => {
@@ -232,32 +241,30 @@ export default function ResultScreen() {
       router.replace('/');
       return;
     }
-    // Mode barber tidak mewajibkan preferensi gaya.
-    if (!hairType || (!preference && !barberMode)) {
+    // Tipe rambut tidak wajib: deteksi otomatis bisa gagal, dan analisis tetap
+    // berjalan dengan bentuk wajah saja.
+    if (!preference && !barberMode) {
       router.replace('/scan');
       return;
     }
     if (!recommendation) {
       router.replace('/analyzing');
     }
-  }, [photo, hairType, preference, barberMode, recommendation, router]);
+  }, [photo, preference, barberMode, recommendation, router]);
 
-  if (!photo || !hairType || (!preference && !barberMode) || !recommendation) {
+  if (!photo || (!preference && !barberMode) || !recommendation) {
     return <View className="flex-1 bg-ink" />;
   }
 
   const styles = recommendation.rekomendasi;
   const activeIndex = Math.min(selectedIndex, styles.length - 1);
   const selected = styles[activeIndex] ?? styles[0];
-  const hairLabel = getHairTypeLabel(hairType);
+  const hairLabel = hairType ? getHairTypeLabel(hairType) : 'tidak terdeteksi';
   const faceShape = analysis?.faceShape || recommendation.bentukWajah || 'Oval';
   const tryOnIsMock = isTryOnMock();
   const tryOnIsHorde = isTryOnHorde();
   const sourceLabel =
-    analysis?.source === 'mediapipe'
-      ? 'Diukur dari 478 landmark MediaPipe'
-      : 'Estimasi rasio perangkat (fallback)';
-  const ratioLabel = analysis?.source === 'mediapipe' ? null : 'Rasio tidak dihitung tanpa landmark.';
+    analysis?.source === 'mediapipe' ? '478 landmark MediaPipe' : 'Estimasi perangkat';
   const ratios = analysis?.source === 'mediapipe' ? analysis.measurements.ratios : null;
 
   const handleReset = () => {
@@ -277,6 +284,7 @@ export default function ResultScreen() {
     // Di web, foto galeri berupa object URL; lepaskan blob-nya supaya memori browser
     // benar-benar bersih setelah sesi dihapus.
     releasePickedPhotos();
+    clearSkinToneCache();
     clearSession();
     router.replace('/');
   };
@@ -306,9 +314,6 @@ export default function ResultScreen() {
               <Text className="mt-3 text-center text-[24px] font-bold leading-8 text-white">
                 Ini yang paling pas{'\n'}buat kamu
               </Text>
-              <Text className="mt-2 max-w-[300px] text-center text-[12.5px] leading-5 text-white/60">
-                {styles.length} opsi untuk wajah dan rambutmu.
-              </Text>
               <View className="mt-3 flex-row items-center gap-1.5">
                 <View
                   className={`h-1.5 w-1.5 rounded-full ${
@@ -317,9 +322,6 @@ export default function ResultScreen() {
                 />
                 <Text className="text-[10.5px] text-white/55">{sourceLabel}</Text>
               </View>
-              {ratioLabel ? (
-                <Text className="mt-1.5 text-[10.5px] text-white/50">{ratioLabel}</Text>
-              ) : null}
             </View>
 
             {barberMode ? (
@@ -341,12 +343,20 @@ export default function ResultScreen() {
                 title="Simulasi"
                 hint={
                   tryOnIsMock
-                    ? 'Mode contoh: gambar ilustrasi, bukan hasil fotomu.'
+                    ? 'Mode contoh, bukan fotomu.'
                     : tryOnIsHorde
-                      ? 'Gratis lewat GPU relawan. Render hanya saat kamu minta, antre bisa beberapa menit.'
-                      : 'Tekan render untuk melihat gaya ini di fotomu. Tiap render memakai pollen.'
+                      ? 'Gratis, antre beberapa menit.'
+                      : 'Tiap render memakai pollen.'
                 }
               />
+              <View className="mt-3">
+                <HairColorPicker
+                  value={hairColor}
+                  onChange={setHairColor}
+                  undertone={skinTone?.undertone ?? null}
+                  disabled={Object.keys(tryOnLoading).length > 0}
+                />
+              </View>
               <View className="mt-3">
                 <TryOnPreview
                   photoUri={photo.uri}
@@ -373,11 +383,6 @@ export default function ResultScreen() {
                 <ScanFace size={16} color="#F59E0B" />
                 <Text className="text-[12px] font-bold text-gold">Coba filter rambut</Text>
               </Pressable>
-              {hairColor ? (
-                <Text className="mt-2 text-center text-[10.5px] leading-4 text-white/55">
-                  Warna: {getHairColorLabel(hairColor)}. Ubah di filter rambut.
-                </Text>
-              ) : null}
             </View>
 
             <View className="mt-6">
@@ -446,9 +451,6 @@ export default function ResultScreen() {
                 </View>
                 <View className="flex-1">
                   <Text className="text-[12.5px] font-semibold text-white">Prompt simulasi</Text>
-                  <Text className="mt-0.5 text-[10.5px] leading-4 text-white/55">
-                    Teks yang dipakai untuk render.
-                  </Text>
                 </View>
                 {promptOpen ? (
                   <ChevronUp size={16} color="#FFFFFF80" />
