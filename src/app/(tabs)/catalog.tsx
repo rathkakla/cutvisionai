@@ -13,7 +13,6 @@ const CATALOG_ITEMS = [
     category: 'Fade & Taper',
     faces: ['Oval', 'Kotak', 'Bulat'],
     guard: 'Guard #1 - #2',
-    desc: 'Fade halus di jambang dan leher.',
   },
   {
     id: '2',
@@ -21,7 +20,6 @@ const CATALOG_ITEMS = [
     category: 'Crop & Short',
     faces: ['Kotak', 'Oval'],
     guard: 'Guard #1.5',
-    desc: 'Poni bertekstur dengan sisi skin fade.',
   },
   {
     id: '3',
@@ -29,7 +27,6 @@ const CATALOG_ITEMS = [
     category: 'Medium & Layer',
     faces: ['Lonjong', 'Diamond', 'Oval'],
     guard: 'Guard #3 - #4',
-    desc: 'Sisi dicukur, bagian atas jatuh berlayer.',
   },
   {
     id: '4',
@@ -37,7 +34,6 @@ const CATALOG_ITEMS = [
     category: 'Fade & Taper',
     faces: ['Bulat', 'Kotak'],
     guard: 'Guard #0.5 - #2',
-    desc: 'Fade melengkung dengan volume di atas.',
   },
   {
     id: '5',
@@ -45,7 +41,6 @@ const CATALOG_ITEMS = [
     category: 'Buzz & Neat',
     faces: ['Oval', 'Kotak'],
     guard: 'Guard #2 (6 mm)',
-    desc: 'Seragam pendek dengan garis hairline rapi.',
   },
   {
     id: '6',
@@ -53,7 +48,6 @@ const CATALOG_ITEMS = [
     category: 'Medium & Layer',
     faces: ['Oval', 'Diamond', 'Hati'],
     guard: 'Guard #2 taper',
-    desc: 'Taper bersih, bagian belakang menjuntai.',
   },
 ];
 
@@ -123,8 +117,6 @@ export default function CatalogScreen() {
                     </View>
                   </View>
 
-                  <Text className="mt-1 text-[12.5px] leading-5 text-white/60">{item.desc}</Text>
-
                   <View className="mt-2 flex-row flex-wrap items-center gap-1.5">
                     {item.faces.map((face) => (
                       <View key={face} className="rounded bg-white/[0.06] px-1.5 py-0.5">
@@ -137,17 +129,11 @@ export default function CatalogScreen() {
             </View>
           )}
 
-          <View className="mt-5 rounded-xl border border-ink-border bg-ink-card p-4">
-            <Text className="text-[13px] font-semibold text-white">
-              Belum yakin pilih yang mana?
-            </Text>
-            <Text className="mt-1 text-[12px] leading-5 text-white/60">
-              Scan wajah untuk rekomendasi otomatis.
-            </Text>
+          <View className="mt-5">
             <Pressable
               accessibilityRole="button"
               onPress={() => router.push('/scan')}
-              className="mt-3 flex-row items-center justify-center gap-1.5 self-start rounded-lg bg-gold px-3.5 py-2.5 active:opacity-90">
+              className="flex-row items-center justify-center gap-1.5 rounded-lg bg-gold px-3.5 py-3 active:opacity-90">
               <Camera size={14} color="#0B0D13" />
               <Text className="text-[12px] font-bold text-[#0B0D13]">Scan wajah</Text>
             </Pressable>

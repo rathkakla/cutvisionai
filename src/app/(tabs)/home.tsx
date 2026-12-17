@@ -54,7 +54,6 @@ export default function DashboardScreen() {
             <Scissors size={16} color="#F59E0B" />
           </View>
           <Text className="text-sm font-bold text-white">CutVision</Text>
-          <Text className="text-[11px] text-white/55">Barber blueprint</Text>
         </View>
 
         <ScrollView
@@ -64,20 +63,11 @@ export default function DashboardScreen() {
           <View className="gap-6 px-5 pb-4 pt-5">
             <View>
               <Text className="text-2xl font-bold text-white">Halo</Text>
-              <Text className="mt-1 text-[13px] text-white/60">
-                Gaya yang pas untuk bentuk wajahmu.
-              </Text>
             </View>
 
             {/* Satu aksi utama di layar ini */}
             <View className="rounded-2xl border border-ink-border bg-ink-card p-5">
-              <Text className="text-[11px] font-semibold text-gold">Scan wajah</Text>
-              <Text className="mt-1 text-xl font-bold leading-7 text-white">
-                Ukur proporsi wajahmu
-              </Text>
-              <Text className="mt-1.5 text-[13px] leading-5 text-white/60">
-                478 titik dibaca di perangkat, lalu jadi rekomendasi gaya.
-              </Text>
+              <Text className="text-xl font-bold leading-7 text-white">Ukur proporsi wajahmu</Text>
 
               <Pressable
                 accessibilityRole="button"
@@ -89,9 +79,7 @@ export default function DashboardScreen() {
 
               <View className="mt-3 flex-row items-center gap-1.5">
                 <ShieldCheck size={12} color="#7C8798" />
-                <Text className="text-[11px] text-white/55">
-                  Diproses di perangkat, foto tidak diunggah.
-                </Text>
+                <Text className="text-[11px] text-white/55">Foto tidak diunggah.</Text>
               </View>
             </View>
 
@@ -101,7 +89,6 @@ export default function DashboardScreen() {
                   <ScanFace size={16} color="#F59E0B" />
                   <Text className="text-[15px] font-bold text-white">Bentuk wajah</Text>
                 </View>
-                <Text className="text-[11px] text-white/55">Ketuk untuk tips</Text>
               </View>
 
               <ScrollView

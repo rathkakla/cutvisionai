@@ -46,9 +46,6 @@ export default function BlueprintsScreen() {
               <Text className="text-[10px] font-semibold text-white/60">Contoh</Text>
             </View>
           </View>
-          <Text className="mt-0.5 text-[11.5px] text-white/55">
-            Belum ada blueprint tersimpan. Ini contoh tampilannya.
-          </Text>
         </View>
 
         <ScrollView
@@ -90,14 +87,11 @@ export default function BlueprintsScreen() {
             </Pressable>
           </View>
 
-          <View className="mt-5 flex-row items-center justify-between gap-3 rounded-2xl border border-ink-border bg-ink-card p-4">
-            <Text className="flex-1 text-[12.5px] leading-5 text-white/60">
-              Mau blueprint untuk potonganmu sendiri?
-            </Text>
+          <View className="mt-5">
             <Pressable
               accessibilityRole="button"
               onPress={() => router.push('/scan')}
-              className="flex-row items-center gap-1.5 rounded-lg border border-ink-border bg-ink-soft px-3 py-2">
+              className="flex-row items-center justify-center gap-1.5 rounded-lg border border-ink-border bg-ink-soft py-3">
               <Camera size={13} color="#F59E0B" />
               <Text className="text-[11.5px] font-semibold text-gold">Scan wajah</Text>
             </Pressable>
@@ -150,7 +144,7 @@ export default function BlueprintsScreen() {
                 </View>
 
                 <Text className="mt-4 text-center text-[11px] text-white/55">
-                  Tunjukkan layar ini sebelum gunting pertama.
+                  Tunjukkan layar ini ke barber.
                 </Text>
               </ScrollView>
             </SafeAreaView>

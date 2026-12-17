@@ -157,16 +157,22 @@ Catatan keamanan dan privasi:
 
 ## Filter Warna Rambut (Live)
 
-`/live` mewarnai rambut langsung di kamera, bukan menempel topi 3D:
+`/live` mewarnai rambut langsung di kamera, bukan menempel topi 3D. Layar ini
+**tidak** membuat render AI: render gaya butuh model gambar dan antrean beberapa
+menit, jadi menaruhnya di jalur live membuat layar terasa rusak. Ketuk salah satu
+gaya untuk membuka `/result` dan meminta render di sana.
 
 - Mask rambut berasal dari `selfie_multiclass_256x256` lewat MediaPipe, diperbarui
   16 kali per detik, lalu dihaluskan antar frame (`MASK_BLEND`) supaya tepinya
   tidak berkedip.
-- Mask dikikis (minimum filter) sebelum dipakai. Model sering menilai kulit di
-  hairline dan alis sebagai rambut; tanpa pengikisan, warna bocor ke dahi dan
-  hasilnya terlihat seperti cat.
-- Mask diperkecil 4× (320×180) sebelum diunggah ke GPU. Ukuran aslinya selebar
-  video (1280×720 = 921 KB per frame) dan itu pemborosan untuk lapisan warna.
+- Mask yang dipakai adalah **mask keyakinan**, bukan mask kategori, jadi kelas
+  kulit sudah terpisah dan warna tidak perlu "dikikis" untuk menghindari dahi.
+  Pengikisan min-filter sempat dipakai dan justru menggerus rambut: pita rambut
+  hanya sekitar 25 piksel tebal di frame 640, dan jendela 15×15 piksel bisa
+  menghabisinya sampai warna hanya tersisa di puncak kepala.
+- Mask diperkecil 2× dengan **rata-rata kotak** sebelum diunggah ke GPU
+  (640×480 → 320×240). Rata-rata mempertahankan keyakinan di tepi; nilai minimum
+  membuangnya. Ambang `smoothstep(0.22, 0.62)` lalu menentukan tebal tipisnya.
 - Terang tiap piksel dihitung dari **rasio terhadap rata-rata rambut**, lalu
   dikalikan terang warna pilihan. Kalau terang dipetakan ke rentang tetap, semua
   helai jatuh ke satu nada dan rambut kehilangan bayangan serta kilau.

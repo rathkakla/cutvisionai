@@ -77,7 +77,11 @@ void main() {
   uv.y = uv.y * uCover.y;
 
   float confidence = texture2D(uMask, uv).r;
-  float alpha = smoothstep(0.45, 0.85, confidence) * uStrength;
+  // Ambang bawah dibuat rendah dan transisinya lebar. Mask keyakinan sudah
+  // membedakan rambut dari kulit, jadi yang perlu dijaga bukan kebocoran ke
+  // dahi, melainkan helai tipis di tepi yang keyakinannya sedang. Ambang tinggi
+  // membuat warna terlihat lebih kecil dari rambut aslinya.
+  float alpha = smoothstep(0.22, 0.62, confidence) * uStrength;
   if (alpha < 0.004) {
     discard;
   }

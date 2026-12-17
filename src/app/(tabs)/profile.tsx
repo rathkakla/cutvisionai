@@ -21,9 +21,6 @@ export default function ProfileScreen() {
       <SafeAreaView edges={['top']} className="flex-1">
         <View className="border-b border-ink-border px-5 py-3">
           <Text className="text-xl font-bold text-white">Profil</Text>
-          <Text className="mt-0.5 text-[11.5px] text-white/55">
-            Pengaturan di perangkat ini.
-          </Text>
         </View>
 
         <ScrollView
@@ -39,9 +36,6 @@ export default function ProfileScreen() {
                 </View>
                 <View className="flex-1">
                   <Text className="text-[14px] font-semibold text-white">Mode barber</Text>
-                  <Text className="mt-0.5 text-[11.5px] leading-4 text-white/60">
-                    Panduan teknis ukuran besar saat konsultasi di kursi.
-                  </Text>
                 </View>
               </View>
               <Switch
@@ -51,12 +45,6 @@ export default function ProfileScreen() {
                 thumbColor="#FFFFFF"
               />
             </View>
-
-            {barberMode ? (
-              <Text className="mt-3 border-t border-ink-border pt-3 text-[11.5px] leading-4 text-white/60">
-                Preferensi gaya jadi opsional. Hasil langsung menampilkan panduan barber.
-              </Text>
-            ) : null}
           </View>
 
           <View className="mt-5">
@@ -68,9 +56,6 @@ export default function ProfileScreen() {
                 <View className="flex-1">
                   <Text className="text-[13px] font-semibold text-white">
                     Foto tidak disimpan permanen
-                  </Text>
-                  <Text className="mt-0.5 text-[11.5px] leading-4 text-white/60">
-                    Foto sesi ini hanya ada di memori perangkat.
                   </Text>
                 </View>
               </View>

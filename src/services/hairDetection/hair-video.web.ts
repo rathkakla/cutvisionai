@@ -90,12 +90,6 @@ const MAX_COVERAGE = 0.6;
 const MIN_COVERAGE = 0.004;
 /** Ambang keras untuk menghitung porsi rambut. */
 const COVERAGE_THRESHOLD = 0.5;
-/**
- * Piksel mask dikikis satu lapis. Model sering menilai kulit di hairline dan
- * alis sebagai rambut dengan keyakinan sedang; tanpa pengikisan, warna bocor ke
- * dahi dan terlihat seperti topi.
- */
-const ERODE_RADIUS = 2;
 
 /**
  * Satu panggilan segmentasi mengembalikan mask dan porsinya sekaligus. Dua
@@ -138,7 +132,7 @@ export function detectHairFrame(
     }
 
     return {
-      mask: shrinkMask(floats, mask.width, mask.height),
+      mask: resampleMask(floats, mask.width, mask.height),
       coverage,
     };
   } finally {
@@ -146,36 +140,44 @@ export function detectHairFrame(
   }
 }
 
-/** Mask diperkecil 4x sebelum dikirim ke GPU; warna tetap halus karena tekstur bilinear. */
-const DOWNSCALE = 4;
+/**
+ * Sisi mask kerja. Model mengembalikan mask seukuran frame (640x480 di kamera
+ * laptop), jadi mask diperkecil 2x supaya unggahan tekstur tetap ringan.
+ *
+ * Yang dipakai rata-rata kotak, bukan nilai minimum. Min-filter pernah dipakai
+ * untuk membuang kulit di hairline pada mask kategori, tapi pada mask keyakinan
+ * ia justru menggerus rambut: pita rambut hanya sekitar 25 piksel tebal di
+ * frame 640, dan jendela 15x15 piksel bisa menghabisinya. Akibatnya warna hanya
+ * tersisa di puncak kepala, lebih kecil dari rambut aslinya.
+ */
+const WORK_SIDE = 320;
 
-/** Penyangga mask kecil; dipakai ulang supaya tiap frame tidak mengalokasi. */
-let smallMask: Uint8Array | null = null;
+/** Penyangga mask kerja; dipakai ulang supaya tiap frame tidak mengalokasi. */
+let workMask: Uint8Array | null = null;
 
 /**
- * Perkecil lalu kikis mask.
+ * Perkecil mask ke `WORK_SIDE` dengan rata-rata kotak.
  *
- * MediaPipe mengembalikan mask selebar video (1280x720 di kamera laptop). Kalau
- * ukuran itu diunggah apa adanya, tiap frame memindahkan hampir 1 MB ke GPU
- * hanya untuk lapisan warna. Diperkecil 4x hasilnya 320x180, cukup untuk tepi
- * yang lembut, dan pengikisan di skala itu membuang sekitar 4 piksel di tepi
- * asli tempat kulit biasanya ikut terbaca sebagai rambut.
+ * Rata-rata dipilih karena mempertahankan keyakinan: tepi rambut yang setengah
+ * yakin tetap setengah yakin, lalu ambang lembut di shader yang menentukan
+ * seberapa tebal warnanya. Tidak ada pengikisan.
  */
-function shrinkMask(floats: Float32Array, width: number, height: number): HairMask {
-  const outWidth = Math.max(1, Math.floor(width / DOWNSCALE));
-  const outHeight = Math.max(1, Math.floor(height / DOWNSCALE));
+function resampleMask(floats: Float32Array, width: number, height: number): HairMask {
+  const scale = Math.max(1, Math.ceil(Math.max(width, height) / WORK_SIDE));
+  const outWidth = Math.max(1, Math.floor(width / scale));
+  const outHeight = Math.max(1, Math.floor(height / scale));
   const size = outWidth * outHeight;
 
-  if (!smallMask || smallMask.length !== size) {
-    smallMask = new Uint8Array(size);
+  if (!workMask || workMask.length !== size) {
+    workMask = new Uint8Array(size);
   }
 
   for (let oy = 0; oy < outHeight; oy += 1) {
-    const yStart = oy * DOWNSCALE;
-    const yEnd = Math.min(height, yStart + DOWNSCALE);
+    const yStart = oy * scale;
+    const yEnd = Math.min(height, yStart + scale);
     for (let ox = 0; ox < outWidth; ox += 1) {
-      const xStart = ox * DOWNSCALE;
-      const xEnd = Math.min(width, xStart + DOWNSCALE);
+      const xStart = ox * scale;
+      const xEnd = Math.min(width, xStart + scale);
       let sum = 0;
       let count = 0;
 
@@ -187,76 +189,11 @@ function shrinkMask(floats: Float32Array, width: number, height: number): HairMa
         }
       }
 
-      smallMask[oy * outWidth + ox] = Math.round((sum / count) * 255);
+      workMask[oy * outWidth + ox] = Math.round((sum / count) * 255);
     }
   }
 
-  return {
-    alpha: erode(smallMask, outWidth, outHeight, ERODE_RADIUS),
-    width: outWidth,
-    height: outHeight,
-  };
-}
-
-/** Penyangga hasil pengikisan; dipakai ulang tiap frame supaya tidak ada alokasi. */
-let erodeOut: Uint8Array | null = null;
-/** Penyangga tahap horizontal. */
-let erodeScratch: Uint8Array | null = null;
-
-/**
- * Pengikisan (minimum filter) terpisah horizontal lalu vertikal.
- *
- * Minimum, bukan blur: blur hanya membuat tepi kabur, sedangkan piksel kulit
- * yang ikut terbaca tetap ikut terwarnai. Minimum membuang tepi luar mask,
- * jadi hanya bagian rambut yang benar-benar yakin yang tersisa.
- */
-function erode(alpha: Uint8Array, width: number, height: number, radius: number): Uint8Array {
-  if (radius <= 0) {
-    return alpha;
-  }
-
-  const size = width * height;
-  if (!erodeOut || erodeOut.length !== size) {
-    erodeOut = new Uint8Array(size);
-  }
-  if (!erodeScratch || erodeScratch.length !== size) {
-    erodeScratch = new Uint8Array(size);
-  }
-  const out = erodeOut;
-  const scratch = erodeScratch;
-
-  for (let y = 0; y < height; y += 1) {
-    const row = y * width;
-    for (let x = 0; x < width; x += 1) {
-      const from = x - radius < 0 ? 0 : x - radius;
-      const to = x + radius >= width ? width - 1 : x + radius;
-      let min = 255;
-      for (let sx = from; sx <= to; sx += 1) {
-        const value = alpha[row + sx];
-        if (value < min) {
-          min = value;
-        }
-      }
-      scratch[row + x] = min;
-    }
-  }
-
-  for (let x = 0; x < width; x += 1) {
-    for (let y = 0; y < height; y += 1) {
-      const from = y - radius < 0 ? 0 : y - radius;
-      const to = y + radius >= height ? height - 1 : y + radius;
-      let min = 255;
-      for (let sy = from; sy <= to; sy += 1) {
-        const value = scratch[sy * width + x];
-        if (value < min) {
-          min = value;
-        }
-      }
-      out[y * width + x] = min;
-    }
-  }
-
-  return out;
+  return { alpha: workMask, width: outWidth, height: outHeight };
 }
 
 function fromBytes(bytes: Uint8Array): Float32Array {

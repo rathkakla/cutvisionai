@@ -172,6 +172,9 @@ Centang semuanya; kalau ada yang gagal, bagian 6 menjelaskan cara membaca gejala
       milik pengguna.
 - [ ] Kalau foto sesi sudah ada dan undertone terbaca, swatch yang cocok diberi titik
       emas (urutan tetap). Kalau belum, tidak ada titik emas dan kamera tetap berjalan.
+- [ ] Warna menutupi **seluruh** siluet rambut: puncak, pelipis, dan sisi kiri-kanan.
+      Kalau warna hanya muncul di jalur tipis puncak kepala, mask sedang digerus
+      (lihat catatan mask di README).
 - [ ] Tepi warna mengikuti helai rambut, tanpa garis lingkaran keras di dahi.
 - [ ] Rambut panjang ikut diwarnai sampai ujungnya, tidak berhenti di alis.
 - [ ] "Asli" mengembalikan tampilan kamera tanpa warna.
@@ -185,17 +188,27 @@ Centang semuanya; kalau ada yang gagal, bagian 6 menjelaskan cara membaca gejala
 - [ ] Di native (Expo Go), `/live` menampilkan "Filter rambut butuh versi web" tanpa crash.
 - [ ] Strip **Gaya rekomendasi** menampilkan 3 gaya dari rekomendasi, bisa digeser
       horizontal, dan tidak muncul kalau belum ada rekomendasi.
-- [ ] Mengetuk gaya **tidak** pindah layar: URL tetap `/live`, lalu muncul overlay
-      "Membuat render gaya ini" di area kamera.
-- [ ] Setelah render selesai, overlay menampilkan hasilnya dengan label "Render AI · Gaya N"
-      dan tombol tutup. Tidak ada request kedua saat gaya yang sama diketuk lagi.
-- [ ] Gaya yang sudah dirender ditandai titik hijau di kartu.
-- [ ] Mengetuk gaya lain membuat satu request baru; kembali ke gaya pertama memakai cache.
-- [ ] Mengganti warna rambut menutup overlay dan mengosongkan cache, karena render lama
-      dibuat dengan warna berbeda.
-- [ ] Kalau pollen habis, overlay menampilkan "Saldo pollen Pollinations habis…" dengan
-      tombol **Coba Lagi**, dan layar tetap di `/live`.
-- [ ] Hasil render dari `/live` muncul juga di `/result` tanpa request baru (cache bersama).
+- [ ] Mengetuk gaya **pindah ke `/result`** dengan gaya itu aktif. Layar ini tidak
+      membuat render dan tidak menampilkan antrean apa pun.
+- [ ] Tidak ada request render (AI Horde/Pollinations) selama berada di `/live`;
+      hanya model segmentasi yang diunduh sekali dari CDN.
+
+**Tab Dashboard (`/home`, `/catalog`, `/blueprints`, `/profile`)**
+
+- [ ] Tiap tab dibuka tanpa error dan tanpa teks yang terpotong di layar 360 px.
+- [ ] Header tab hanya berisi judul. Tidak ada subtitle penjelas di bawah judul.
+- [ ] `/home`: kartu utama hanya berisi satu kalimat + tombol **Mulai scan** + satu baris
+      "Foto tidak diunggah." Tidak ada badge label di atas judul.
+- [ ] `/catalog`: setiap baris hanya nama potongan, guard, dan chip bentuk wajah. Tidak ada
+      kalimat deskripsi per item.
+- [ ] `/catalog`: keempat kategori berisi minimal satu potongan (tidak ada kategori kosong).
+- [ ] `/blueprints`: badge **Contoh** tetap ada (menandai data contoh), tanpa baris
+      penjelasan tambahan di bawah judul.
+- [ ] `/blueprints`: modal barber terbuka dari tombol di kartu, bisa ditutup dengan **X**,
+      tombol tutup, dan tombol Escape.
+- [ ] `/profile`: switch **Mode barber** langsung mengubah perilaku scan tanpa baris
+      penjelasan tambahan di bawah switch.
+- [ ] Tidak ada em dash (—) di teks mana pun pada keempat tab.
 
 **Mode Barber (`/profile` → switch "Mode Barber (Tukang Cukur)")**
 
