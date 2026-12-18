@@ -23,20 +23,12 @@ const TIMEOUT_MS = 20 * 60_000;
 const STATUS_ATTEMPTS = 4;
 
 /**
- * Semua model inpainting yang tersedia di AI Horde. Daftar panjang membuat
- * lebih banyak worker memenuhi syarat, jadi antrean lebih pendek. Kalau salah
- * satu tidak tersedia, worker lain tetap bisa mengambil pekerjaan ini.
+ * Model inpainting yang benar-benar masih hidup di jaringan AI Horde. Daftar
+ * lama berisi tujuh nama yang sudah dihapus, jadi permintaan menunggu model yang
+ * tidak pernah datang. Cek ulang dengan
+ * `GET https://aihorde.net/api/v2/status/models?type=image` sebelum menambah.
  */
-const DEFAULT_MODELS = [
-  'Deliberate Inpainting',
-  'Realistic Vision Inpainting',
-  'DreamShaper Inpainting',
-  'stable_diffusion_inpainting',
-  'Epic Diffusion Inpainting',
-  'iCoMix Inpainting',
-  'Anything Diffusion Inpainting',
-  'A-Zovya RPG Inpainting',
-];
+const DEFAULT_MODELS = ['stable_diffusion_inpainting'];
 
 export interface HordeProgress {
   phase: 'queue' | 'render';

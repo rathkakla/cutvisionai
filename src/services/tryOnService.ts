@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 
+import { generateCloudflareTryOn, isCloudflareConfigured } from './cloudflareService';
 import { generateGeminiTryOn } from './geminiImageService';
 import { generateHordeTryOn, type HordeProgress } from './hordeService';
 import { generateMockTryOn, generatePollinationsTryOn } from './pollinationsService';
@@ -11,7 +12,7 @@ export type { HordeProgress };
 export { TryOnError };
 export { pickTryOnAspectRatio, type TryOnAspectRatio } from './tryOnPrompt';
 
-export type TryOnMode = 'mock' | 'pollinations' | 'gemini' | 'horde';
+export type TryOnMode = 'mock' | 'cloudflare' | 'pollinations' | 'gemini' | 'horde';
 
 export interface GenerateTryOnOptions {
   /** Membatalkan request saat pengguna menghapus sesi. */
@@ -26,13 +27,16 @@ export interface GenerateTryOnOptions {
 /**
  * Menentukan backend try-on.
  *
- * `horde`       = AI Horde inpainting, gratis lewat GPU relawan (default di web).
- * `mock`        = endpoint tiruan lokal (`npm run mock:ai`), gratis.
- * `pollinations` = Pollinations image edit (pollen gratis di awal).
- * `gemini`      = Gemini image generation (butuh billing aktif).
+ * `cloudflare`   = Cloudflare Workers AI, gratis 10.000 neuron/hari, render detik.
+ * `horde`        = AI Horde inpainting di GPU relawan, gratis tetapi mengantre.
+ * `mock`         = endpoint tiruan lokal (`npm run mock:ai`), gratis.
+ * `pollinations` = Pollinations image edit (butuh saldo pollen).
+ * `gemini`       = Gemini image generation (butuh billing aktif).
  *
- * Kalau `EXPO_PUBLIC_TRYON_MODE` tidak diisi, mode gratis yang dipakai lebih
- * dulu: AI Horde tanpa key, lalu Pollinations/Gemini kalau key-nya ada.
+ * Kalau `EXPO_PUBLIC_TRYON_MODE` tidak diisi, urutan otomatisnya yang paling
+ * murah dulu: Cloudflare, lalu Pollinations, Gemini, dan terakhir AI Horde.
+ * AI Horde sengaja ditaruh paling akhir karena jaringannya tinggal satu worker
+ * inpainting, jadi antreannya bisa tidak selesai.
  *
  * `horde` butuh MediaPipe dan kanvas browser untuk membuat mask rambut, jadi di
  * native mode itu dilewati. Tanpa ini, aplikasi mobile akan menampilkan pesan
@@ -45,12 +49,12 @@ export function getTryOnMode(): TryOnMode {
   if (explicit === 'mock' || explicit === 'pollinations' || explicit === 'gemini') {
     return explicit;
   }
-  if (explicit === 'horde' && hordeAvailable) {
-    return 'horde';
+  if (explicit === 'cloudflare' || (explicit === 'horde' && hordeAvailable)) {
+    return explicit;
   }
 
-  if (hordeAvailable && process.env.EXPO_PUBLIC_HORDE_API_KEY?.trim()) {
-    return 'horde';
+  if (isCloudflareConfigured()) {
+    return 'cloudflare';
   }
   if (process.env.EXPO_PUBLIC_POLLINATIONS_API_KEY?.trim()) {
     return 'pollinations';
@@ -77,6 +81,11 @@ export function isTryOnHorde(): boolean {
   return getTryOnMode() === 'horde';
 }
 
+/** Mode gratis dengan kuota harian; render selesai dalam hitungan detik. */
+export function isTryOnCloudflare(): boolean {
+  return getTryOnMode() === 'cloudflare';
+}
+
 /**
  * Titik masuk tunggal Virtual Try-On. Backend dipilih lewat `EXPO_PUBLIC_TRYON_MODE`
  * sehingga mengganti penyedia tidak perlu mengubah layar hasil.
@@ -88,6 +97,8 @@ export async function generateVirtualTryOn(
   options: GenerateTryOnOptions = {},
 ): Promise<string> {
   switch (getTryOnMode()) {
+    case 'cloudflare':
+      return generateCloudflareTryOn(base64FotoWajah, namaGaya, promptVisual, options);
     case 'horde':
       return generateHordeTryOn(base64FotoWajah, namaGaya, promptVisual, {
         signal: options.signal,

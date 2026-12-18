@@ -27,6 +27,7 @@ import { clearSkinToneCache } from '@/services/skinTone';
 import {
   TryOnError,
   generateVirtualTryOn,
+  isTryOnCloudflare,
   isTryOnHorde,
   isTryOnMock,
   pickTryOnAspectRatio,
@@ -263,6 +264,7 @@ export default function ResultScreen() {
   const faceShape = analysis?.faceShape || recommendation.bentukWajah || 'Oval';
   const tryOnIsMock = isTryOnMock();
   const tryOnIsHorde = isTryOnHorde();
+  const tryOnIsCloudflare = isTryOnCloudflare();
   const sourceLabel =
     analysis?.source === 'mediapipe' ? '478 landmark MediaPipe' : 'Estimasi perangkat';
   const ratios = analysis?.source === 'mediapipe' ? analysis.measurements.ratios : null;
@@ -344,9 +346,11 @@ export default function ResultScreen() {
                 hint={
                   tryOnIsMock
                     ? 'Mode contoh, bukan fotomu.'
-                    : tryOnIsHorde
-                      ? 'Gratis, antre beberapa menit.'
-                      : 'Tiap render memakai pollen.'
+                    : tryOnIsCloudflare
+                      ? 'Gratis, render beberapa detik.'
+                      : tryOnIsHorde
+                        ? 'Gratis, antre beberapa menit.'
+                        : 'Tiap render memakai pollen.'
                 }
               />
               <View className="mt-3">
@@ -365,7 +369,15 @@ export default function ResultScreen() {
                   resultUri={tryOnImages[activeIndex] ?? sharedTryOn[activeIndex] ?? null}
                   isGenerating={Boolean(tryOnLoading[activeIndex])}
                   isMock={tryOnIsMock}
-                  isHorde={tryOnIsHorde}
+                  pendingHint={
+                    tryOnIsMock
+                      ? 'Gambar contoh, tanpa biaya.'
+                      : tryOnIsCloudflare
+                        ? 'Sekitar 5 detik, gratis.'
+                        : tryOnIsHorde
+                          ? 'Antre beberapa menit.'
+                          : '1 permintaan Pollinations.'
+                  }
                   progressText={formatHordeProgress(tryOnProgress[activeIndex] ?? null)}
                   errorMessage={tryOnErrors[activeIndex] ?? null}
                   onGenerate={() => {

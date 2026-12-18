@@ -18,8 +18,8 @@ interface TryOnPreviewProps {
   isGenerating?: boolean;
   /** Mode mock mengembalikan gambar contoh, jadi harus diberi label jujur. */
   isMock?: boolean;
-  /** Mode gratis lewat GPU relawan: antrean bisa lama, jadi statusnya ditampilkan. */
-  isHorde?: boolean;
+  /** Satu baris keterangan biaya dan waktu tunggu di atas tombol render. */
+  pendingHint?: string;
   /** Status antrean dari AI Horde, mis. "Antre #612 · 0:42". */
   progressText?: string | null;
   errorMessage?: string | null;
@@ -39,7 +39,7 @@ export function TryOnPreview({
   resultUri,
   isGenerating = false,
   isMock = false,
-  isHorde = false,
+  pendingHint = 'Render AI dari fotomu.',
   progressText,
   errorMessage,
   onRetry,
@@ -112,11 +112,7 @@ export function TryOnPreview({
           <View className="absolute inset-0 items-center justify-center bg-black/55 px-5">
             <Text className="text-center text-[13px] font-bold text-white">Belum dirender</Text>
             <Text className="mt-1.5 max-w-[240px] text-center text-[11px] leading-5 text-white/65">
-              {isMock
-                ? 'Gambar contoh, tanpa biaya.'
-                : isHorde
-                  ? 'Antre beberapa menit.'
-                  : '1 permintaan Pollinations.'}
+              {pendingHint}
             </Text>
             <Pressable
               accessibilityRole="button"

@@ -261,8 +261,8 @@ key, walaupun `EXPO_PUBLIC_POLLINATIONS_BASE_URL` diarahkan ke mock):
 
 1. Buat key gratis di https://enter.pollinations.ai/keys, isi
    `EXPO_PUBLIC_POLLINATIONS_API_KEY` di `.env`, lalu restart `npx expo start`.
-2. Pastikan `EXPO_PUBLIC_TRYON_MODE=pollinations` (jangan biarkan auto-detect
-   memilih Gemini karena key Gemini juga terisi).
+2. Pastikan `EXPO_PUBLIC_TRYON_MODE=pollinations` (auto-detect memilih Cloudflare
+   lebih dulu kalau Account ID dan token-nya terisi).
 3. Analisis satu foto, buka `/result`, lalu tekan **Buat render** pada gaya pertama.
    Render tidak lagi jalan otomatis supaya pollen tidak habis tanpa diminta.
 4. Yang diharapkan: gambar mengganti rambut tetapi wajah, ekspresi, kulit, pakaian,
@@ -274,6 +274,25 @@ key, walaupun `EXPO_PUBLIC_POLLINATIONS_BASE_URL` diarahkan ke mock):
    pollen habis + tautan klaim; `429`/`5xx` → pesan server sibuk + **Coba Lagi**.
 7. Cek konsol browser: tidak ada error CORS; kalau ada, testing lanjutkan lewat
    proxy (`EXPO_PUBLIC_POLLINATIONS_BASE_URL`) atau mock.
+
+**Uji Cloudflare Workers AI (gratis, cepat):**
+
+1. Ambil Account ID dan token di
+   <https://dash.cloudflare.com/?to=/:account/ai/workers-ai> → **Use REST API**.
+   Token butuh izin `Workers AI - Read` dan `Workers AI - Edit`.
+2. Isi `EXPO_PUBLIC_CLOUDFLARE_ACCOUNT_ID` dan `EXPO_PUBLIC_CLOUDFLARE_API_TOKEN`
+   di `.env`, set `EXPO_PUBLIC_TRYON_MODE=cloudflare`, lalu restart `npx expo start`.
+3. Analisis satu foto, buka `/result`, tekan **Buat render**. Yang diharapkan:
+   hint **"Gratis, render beberapa detik."**, lalu gambar muncul tanpa antrean.
+4. Cek respons di tab Network: body request bertipe `multipart/form-data`,
+   berisi `prompt`, `width`, `height`, dan `input_image_0`, tanpa header
+   `Content-Type` yang di-set manual (boundary harus dibuat browser/RN sendiri).
+5. Foto yang dikirim lebih kecil dari 512×512 (sekitar 512×384 untuk potret).
+   Kalau masih 1024 px, `shrinkReference` tidak jalan dan Cloudflare akan menolak.
+6. Cek pemakaian neuron di dashboard Workers AI. Satu render 768×1024 sekitar
+   90 neuron, jadi 10.000 neuron/hari cukup untuk sekitar seratus render.
+7. Kalau gagal: `401`/`403` → pesan token ditolak; `429` → pesan kuota harian
+   habis; `400`/`422` → pesan foto ditolak model.
 
 **Uji AI Horde (gratis, mengantre):**
 
@@ -293,6 +312,9 @@ key, walaupun `EXPO_PUBLIC_POLLINATIONS_BASE_URL` diarahkan ke mock):
    besar ditolak `403 KudosUpfront`; aplikasi menampilkan pesan untuk mengisi key.
 6. Uji batas: hapus `EXPO_PUBLIC_HORDE_API_KEY` lalu render foto potret besar.
    Pesan yang muncul harus menyebut key gratis, bukan error mentah.
+7. Jaringan AI Horde kini hanya punya satu model inpainting hidup
+   (`stable_diffusion_inpainting`, `performance: 0`). Kalau render tidak pernah
+   mulai, itu penyebabnya; pindah ke `EXPO_PUBLIC_TRYON_MODE=cloudflare`.
 
 ---
 
@@ -409,6 +431,9 @@ mengizinkan port 8787, dan HP berada di jaringan Wi-Fi yang sama.
 | Gemini 404 model | nama model tidak tersedia untuk akun itu | ganti `EXPO_PUBLIC_GEMINI_MODEL`, restart |
 | Gemini 429 pada rekomendasi | kuota harian free tier habis | tunggu, atau ganti model di `EXPO_PUBLIC_GEMINI_MODEL` |
 | 429 pada try-on tapi rekomendasi lancar | kuota/rate limit penyedia render | tunggu, ganti `EXPO_PUBLIC_POLLINATIONS_MODEL`, atau pakai `EXPO_PUBLIC_TRYON_MODE=mock` |
+| `Cloudflare ... belum diatur` | Account ID atau token kosong | isi `EXPO_PUBLIC_CLOUDFLARE_ACCOUNT_ID` dan `EXPO_PUBLIC_CLOUDFLARE_API_TOKEN`, restart Expo |
+| `Cloudflare menolak permintaan render` | foto lebih besar dari 512 px atau formatnya tidak terbaca | pastikan `shrinkReference` jalan; pilih foto JPG/PNG lain |
+| Cloudflare 429 | kuota 10.000 neuron/hari habis | tunggu reset 00:00 UTC, atau pakai mode `mock` |
 | `Pollinations belum diatur` | `EXPO_PUBLIC_POLLINATIONS_API_KEY` kosong | isi key dari enter.pollinations.ai, restart Expo |
 | Bentuk wajah selalu "Oval" | foto frontal dengan proporsi netral, atau landmark tertutup rambut/jenggot | coba foto lain; jenggot tebal dan garis rambut turun ikut menggeser titik ukur |
 | CORS di browser | origin lokal ditolak penyedia | pakai `EXPO_PUBLIC_MOCK_TRYON_URL` saat testing, atau proxy backend untuk produksi |
