@@ -1,5 +1,5 @@
 import type { ImageSegmenter } from '@mediapipe/tasks-vision';
-import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import * as THREE from 'three';
 
@@ -113,8 +113,6 @@ interface HairLiveProps {
   onColorChange: (color: HairColorId | null) => void;
   /** Warna yang menyatu dengan undertone kulit; ditandai titik emas. */
   flattering?: HairColorId[];
-  /** Ditumpuk di atas area kamera, mis. pratinjau hasil render AI. */
-  overlay?: ReactNode;
 }
 
 /**
@@ -125,7 +123,7 @@ interface HairLiveProps {
  * dalam mask itu. Semua pemrosesan terjadi di halaman ini; tidak ada data yang
  * dikirim keluar perangkat.
  */
-export function HairLive({ color, onColorChange, flattering = [], overlay }: HairLiveProps) {
+export function HairLive({ color, onColorChange, flattering = [] }: HairLiveProps) {
   const containerRef = useRef<ComponentRef<typeof View> | null>(null);
   const colorRef = useRef<HairColorId | null>(color);
   /** Dipasang oleh efek kamera; dipanggil ulang saat warna pilihan berubah. */
@@ -512,8 +510,6 @@ export function HairLive({ color, onColorChange, flattering = [], overlay }: Hai
             </Text>
           </View>
         ) : null}
-
-        {overlay}
       </View>
 
       <View className="mt-3">
